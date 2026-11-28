@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "tool": { "name": "@cosyte/bench", "version": "0.1.6" },
+  "createdAt": "2026-11-27T10:15:00.000Z",
+  "suite": { "name": "example parse", "file": "bench/parse.bench.mjs" },
+  "environment": {},
+  "contract": {},
+  "kind": "comparison",
+  "base": { "target": "base/dist/index.mjs", "commit": null },
+  "head": { "target": "dist/index.mjs", "commit": null },
+  "comparison": {}
+}

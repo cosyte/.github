@@ -24,10 +24,15 @@
 //   unreadable  the API did not answer, refused the token, or answered with something this cannot
 //               read. Exit 2. Fails closed: a result nobody could read is not a result.
 //
+// THE RECORD. When `MUTATION_GATE_RECORD` names a file, the verdict, its message and, on a pass, the
+// run it judged (its page, when it finished, how it concluded) are written there as JSON, for
+// `quality-numbers.mjs` to put on the testing and quality page. A record that cannot be written
+// changes nothing: the verdict and the exit code are the gate's alone.
+//
 // The age is read from the run's `updated_at`, the time GitHub last changed it, which for a
 // completed run is when it finished (or was last re-run). Node built-ins only.
 
-import { appendFileSync, existsSync } from 'node:fs';
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
@@ -52,7 +57,7 @@ const days = (ms) => `${Math.round((ms / DAY_MS) * 10) / 10}`;
  *
  * @param {any} run A workflow run, as the API returns it.
  * @param {{ now: number, maxAgeDays: number }} limits
- * @returns {{ verdict: 'pass' | 'refuse', message: string }}
+ * @returns {{ verdict: 'pass' | 'refuse', message: string, run?: { url: string, finishedAt: string, conclusion: string } }}
  */
 export function judgeRun(run, { now, maxAgeDays }) {
   const where = run?.html_url ? ` (${run.html_url})` : '';
@@ -70,7 +75,11 @@ export function judgeRun(run, { now, maxAgeDays }) {
       message: `the latest weekly mutation run${where} succeeded but finished ${days(age)} day(s) ago, more than the ${maxAgeDays} day(s) mutation-max-age-days allows`,
     };
   }
-  return { verdict: 'pass', message: `the latest weekly mutation run${where} succeeded ${days(Math.max(0, age))} day(s) ago, inside the ${maxAgeDays} day(s) allowed` };
+  return {
+    verdict: 'pass',
+    message: `the latest weekly mutation run${where} succeeded ${days(Math.max(0, age))} day(s) ago, inside the ${maxAgeDays} day(s) allowed`,
+    run: { url: String(run?.html_url ?? ''), finishedAt: String(run.updated_at), conclusion: run.conclusion },
+  };
 }
 
 /** GET a URL from the API. Never rejects. */
@@ -114,7 +123,7 @@ function whyUnreadable(url, answer) {
  *   repository: string, workflow: string, maxAgeDays: number, apiBase: string, token: string,
  *   defaultBranchHint: string, fetchImpl: any, now: number, workflowOnDisk: boolean,
  * }} input
- * @returns {Promise<{ verdict: 'pass' | 'skip' | 'refuse' | 'unreadable', message: string }>}
+ * @returns {Promise<{ verdict: 'pass' | 'skip' | 'refuse' | 'unreadable', message: string, run?: { url: string, finishedAt: string, conclusion: string } }>}
  */
 export async function checkMutation({ repository, workflow, maxAgeDays, apiBase, token, defaultBranchHint, fetchImpl, now, workflowOnDisk }) {
   if (!workflowOnDisk) {
@@ -209,6 +218,13 @@ export async function main(argv, io = {}) {
     now: io.now ?? Date.now(),
     workflowOnDisk: existsSync(path.join(repo, '.github', 'workflows', workflow)),
   });
+  if (env.MUTATION_GATE_RECORD) {
+    try {
+      writeFileSync(env.MUTATION_GATE_RECORD, `${JSON.stringify({ verdict: result.verdict, workflow, message: result.message, run: result.run ?? null }, null, 2)}\n`);
+    } catch {
+      // The record is for the quality pages; the gate's verdict does not depend on it.
+    }
+  }
   switch (result.verdict) {
     case 'pass':
       out(`mutation gate passed: ${result.message}\n`);

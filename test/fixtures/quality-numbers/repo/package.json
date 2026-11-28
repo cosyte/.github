@@ -1,0 +1,7 @@
+{
+  "name": "@cosyte/example",
+  "version": "0.1.3",
+  "scripts": {
+    "test:coverage": "vitest run --coverage"
+  }
+}

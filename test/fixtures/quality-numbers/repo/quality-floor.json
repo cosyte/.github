@@ -1,0 +1,13 @@
+{
+  "packages": {
+    ".": {
+      "coverage": {
+        "lines": 97.5,
+        "branches": 95,
+        "functions": 100,
+        "statements": 97.5
+      },
+      "mutation": 81.25
+    }
+  }
+}

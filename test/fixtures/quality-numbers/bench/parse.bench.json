@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "tool": { "name": "@cosyte/bench", "version": "0.1.6" },
+  "createdAt": "2026-11-27T10:15:00.000Z",
+  "suite": { "name": "example parse", "file": "bench/parse.bench.mjs" },
+  "environment": {
+    "node": "v24.11.0",
+    "v8": "13.6.233.10-node.30",
+    "platform": "linux",
+    "arch": "x64",
+    "osRelease": "6.11.0-1015-azure",
+    "cpuModel": "Example CPU 3000",
+    "logicalCpus": 4,
+    "totalMemoryBytes": 16772579328,
+    "cgroupCpuMax": null,
+    "nodeOptionsSet": false,
+    "loadAverage": [0.5, 0.4, 0.3],
+    "runner": {
+      "ci": true,
+      "provider": "github-actions",
+      "environment": "github-hosted",
+      "imageOS": "ubuntu24",
+      "imageVersion": "20261120.1",
+      "class": "github-actions-ubuntu24-x64"
+    }
+  },
+  "contract": { "bench": {}, "warmup": {} },
+  "kind": "reading",
+  "subject": { "target": "dist/index.mjs", "commit": "1111111111111111111111111111111111111111" },
+  "reading": {
+    "processes": 5,
+    "cases": [
+      {
+        "benchmark": "parse",
+        "size": "1 KiB",
+        "inputsPerPass": 1,
+        "bytesPerPass": 1024,
+        "throughput": {
+          "status": "measured",
+          "processes": [],
+          "medianMsPerOp": 0.0125,
+          "opsPerSecond": 80000,
+          "bytesPerSecond": 81920000
+        },
+        "latency": {
+          "status": "measured",
+          "calls": 20000,
+          "timerOverheadNs": 30,
+          "p50Ns": 12000,
+          "p95Ns": 15500,
+          "p99Ns": null,
+          "maxNs": 90000
+        },
+        "allocations": {
+          "status": "measured",
+          "windowOps": 4000,
+          "heapBytesPerOp": 6144,
+          "externalBytesPerOp": 0
+        },
+        "peak": {
+          "status": "measured",
+          "calls": 50,
+          "peakHeapBytes": 20480,
+          "medianPeakHeapBytes": 18000
+        },
+        "longRun": null
+      },
+      {
+        "benchmark": "parse | write",
+        "size": "4 MiB",
+        "inputsPerPass": 1,
+        "bytesPerPass": null,
+        "throughput": { "status": "skipped", "reason": "warmup-unstable" },
+        "latency": null,
+        "allocations": { "status": "skipped", "reason": "allocation-fell" },
+        "peak": null,
+        "longRun": null
+      }
+    ],
+    "failures": [
+      { "phase": "timing", "benchmark": "write", "size": "4 MiB", "message": "the measuring process exited with code 1" }
+    ],
+    "importCost": {
+      "runs": 10,
+      "coldImportMs": [],
+      "medianMs": 7.5,
+      "p95Ms": 9,
+      "emptyImportMs": [],
+      "emptyMedianMs": 1.25,
+      "files": [{}, {}, {}],
+      "totalBytes": 153600,
+      "totalGzipBytes": 40960
+    }
+  }
+}

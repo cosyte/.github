@@ -538,9 +538,11 @@ jobs:
   # It also carries the protection gate, unconditionally, for every path this workflow has.
   version:
     runs-on: ubuntu-latest
-    # A caller cannot bound a job that calls this workflow, so the bound is here. 60, not 30, since
-    # the pre-publish gates run here too: a caller's scaling gate, bench suites and samples.
-    timeout-minutes: 60
+    # A caller cannot bound a job that calls this workflow, so the bound is here. 60 for the
+    # pre-publish gates, which run here too (a caller's scaling gate, bench suites and samples), and
+    # 15 more for the coverage run that measures the quality pages' numbers, which carries its own
+    # 15 minute bound, so the gates keep the 60 they had.
+    timeout-minutes: 75
     # NAMED IN FULL, BECAUSE NAMING ONE KEY SETS EVERY OTHER TO `none`. "If you specify the access for
     # any of these permissions, all of those that are not specified are set to `none`", so a block
     # that asked only for what a reader thinks this job needs would strip `contents` and 403 the very
@@ -598,6 +600,9 @@ jobs:
       finalize: ${{ steps.promoted.outputs.finalize == 'true' && steps.tag.outputs.ready == 'true' }}
       finalize-version: ${{ steps.promoted.outputs.version }}
       finalize-sha: ${{ steps.promoted.outputs.sha }}
+      # The quality pages' two sections, rendered from this run's measurements, read by the release
+      # steps that pack the docs. Empty on a run that measured nothing.
+      quality-numbers-b64: ${{ steps.quality.outputs.quality-numbers-b64 }}
     steps:
       # THE GATE RUNS FIRST, AND WHAT IS AHEAD OF IT IS ONLY THIS REPO'S OWN SCRIPT ARRIVING.
       #
@@ -1030,6 +1035,9 @@ jobs:
           DEFAULT_BRANCH_HINT: ${{ github.event.repository.default_branch }}
           MUTATION_WORKFLOW: ${{ inputs.mutation-workflow }}
           MUTATION_MAX_AGE_DAYS: ${{ inputs.mutation-max-age-days }}
+          # Where the gate writes the run it judged, for the testing and quality page. It never
+          # changes the verdict (`scripts/mutation-gate.mjs`, "THE RECORD").
+          MUTATION_GATE_RECORD: ${{ runner.temp }}/mutation-gate.json
         run: |
           node .cosyte-release-tooling/scripts/mutation-gate.mjs --repo . \
             --workflow "$MUTATION_WORKFLOW" --max-age-days "$MUTATION_MAX_AGE_DAYS"
@@ -1127,6 +1135,46 @@ jobs:
             exit 0
           fi
           node .cosyte-release-tooling/scripts/tarball-samples.mjs --repo . --docs-dir "${DOCS_DIR}"
+      # ▶ THE NUMBERS FOR THE QUALITY PAGES, MEASURED HERE AND NOT A GATE.
+      #
+      #   A library's `testing-and-quality.md` and `performance.md` each carry a "Current numbers"
+      #   section that holds only a placeholder in the repository. The job that cuts the GitHub
+      #   release fills both from what THIS run measured, just before the caller's pack-docs command,
+      #   so the docs archive on the release carries them (`scripts/quality-numbers.mjs`).
+      #
+      #   This step runs the caller's `test:coverage` once, where it has one, and records the coverage
+      #   totals, the floors in `quality-floor.json`, the weekly mutation run the mutation gate read,
+      #   and the readings the benchmarks gate wrote, with the commit, the date, the run and the
+      #   machine. What it cannot measure it records as a reason, never as a number. It renders both
+      #   sections here and hands them on as the `quality-numbers-b64` job output, as the release notes
+      #   cross the job boundary, because `RUNNER_TEMP` does not.
+      #
+      #   IT CANNOT STOP A RELEASE, AND BY CONSTRUCTION RATHER THAN BY `continue-on-error`, which no
+      #   step in this file uses (the test "no packing, registry authentication or publishing is
+      #   reachable past a failed gate" in `test/environment-gate.test.mjs`). Every command that can
+      #   fail is caught in the script: the coverage run's status is recorded, not raised, and a
+      #   failed `measure` prints a warning. The coverage run is bounded by `timeout` rather than by a
+      #   step `timeout-minutes`, because a step timeout is a failure: 840 seconds, then a kill 30
+      #   seconds later, so it ends inside 15 minutes, which is what the job's 75 adds to the gates' 60.
+      - name: Measure the numbers for the quality pages
+        id: quality
+        if: ${{ steps.notes.outputs.is-release == 'true' && steps.promoted.outputs.live != 'true' }}
+        shell: bash
+        env:
+          RUN_BENCHMARKS: ${{ inputs.run-benchmarks }}
+        run: |
+          set -uo pipefail
+          status=skipped
+          if node -e 'process.exit(require("./package.json").scripts?.["test:coverage"] ? 0 : 1)'; then
+            status=0
+            timeout --kill-after=30 840 pnpm run test:coverage || status=$?
+          else
+            echo "coverage not measured: package.json has no test:coverage script"
+          fi
+          node .cosyte-release-tooling/scripts/quality-numbers.mjs measure --repo . \
+            --coverage-run "${status}" --benchmarks-on "${RUN_BENCHMARKS}" \
+            --benchmarks "${RUNNER_TEMP}/release-benchmarks" --mutation "${RUNNER_TEMP}/mutation-gate.json" \
+            || echo "::warning title=Quality numbers not measured::quality-numbers.mjs exited $?, so the quality pages keep their placeholder for this release."
       # ▶ THE VERSION-PR ARM, AND THE PUBLISH COMMAND IS NOT WITHHELD HERE, IT DOES NOT EXIST HERE.
       #
       #   `changesets/action` runs the publish command itself, so the ONLY place a publish can be
@@ -1740,9 +1788,15 @@ jobs:
           PACKAGE_NAME: ${{ inputs.package-name }}
           PROMOTED_VERSION: ${{ steps.promotion.outputs.version }}
           PACK_DOCS_CMD: ${{ inputs.pack-docs-cmd }}
+          QUALITY_NUMBERS_B64: ${{ needs.version.outputs.quality-numbers-b64 }}
+          DOCS_DIR: ${{ inputs.docs-dir }}
           DISPATCH_DOCS: ${{ inputs.dispatch-docs }}
         shell: bash
         run: |
+          # The quality pages' numbers, from this run, in this checkout only, before the pack.
+          node .cosyte-release-tooling/scripts/quality-numbers.mjs fill --repo . --docs-dir "$DOCS_DIR" \
+            --expect-commit "$GITHUB_SHA" --expect-version "$PROMOTED_VERSION" \
+            || echo "::warning title=Quality pages not filled::quality-numbers.mjs exited $?, so the docs archive keeps the placeholder."
           bash -c "$PACK_DOCS_CMD"
           node .cosyte-release-tooling/scripts/github-release.mjs --require-live \
             --package "$PACKAGE_NAME" --version "$PROMOTED_VERSION" --target "$GITHUB_SHA" \
@@ -1783,6 +1837,8 @@ jobs:
           PACKAGE_NAME: ${{ inputs.package-name }}
           PUBLISHED_PACKAGES: ${{ steps.changesets.outputs.publishedPackages }}
           PACK_DOCS_CMD: ${{ inputs.pack-docs-cmd }}
+          QUALITY_NUMBERS_B64: ${{ needs.version.outputs.quality-numbers-b64 }}
+          DOCS_DIR: ${{ inputs.docs-dir }}
           DISPATCH_DOCS: ${{ inputs.dispatch-docs }}
           IS_RELEASE_COMMIT: ${{ needs.version.outputs.is-release }}
         shell: bash
@@ -1798,6 +1854,10 @@ jobs:
             exit 1
           fi
 
+          # The quality pages' numbers, from this run, in this checkout only, before the pack.
+          node .cosyte-release-tooling/scripts/quality-numbers.mjs fill --repo . --docs-dir "$DOCS_DIR" \
+            --expect-commit "$GITHUB_SHA" --expect-version "$version" \
+            || echo "::warning title=Quality pages not filled::quality-numbers.mjs exited $?, so the docs archive keeps the placeholder."
           bash -c "$PACK_DOCS_CMD"
           # No `--require-live` on this arm: it runs seconds after its own publish, where registry
           # propagation lag would read as a refusal of a version that did ship.
@@ -2099,6 +2159,7 @@ jobs:
           NOTES_IS_RELEASE: ${{ steps.notes.outputs.is-release }}
           NOTES_VERSION: ${{ steps.notes.outputs.version }}
           PACK_DOCS_CMD: ${{ inputs.pack-docs-cmd }}
+          DOCS_DIR: ${{ inputs.docs-dir }}
           DISPATCH_DOCS: ${{ inputs.dispatch-docs }}
         shell: bash
         run: |
@@ -2114,6 +2175,13 @@ jobs:
                  "'${FINALIZE_VERSION}'. Refusing to release a body derived for another version."
             exit 1
           fi
+          # This run measured nothing for this release, and the run that did is not read here, so
+          # the fill leaves each placeholder and says why: a number is from the run that published
+          # the version, or it is left out.
+          node .cosyte-release-tooling/scripts/quality-numbers.mjs fill --repo . --docs-dir "$DOCS_DIR" \
+            --expect-commit "$FINALIZE_SHA" --expect-version "$FINALIZE_VERSION" \
+            --absent "this release was cut by a later run than the one that published it, and nothing is measured for it here" \
+            || echo "::warning title=Quality pages not filled::quality-numbers.mjs exited $?, so the docs archive keeps the placeholder."
           bash -c "$PACK_DOCS_CMD"
           node .cosyte-release-tooling/scripts/github-release.mjs --require-live \
             --package "$PACKAGE_NAME" --version "$FINALIZE_VERSION" --target "$FINALIZE_SHA" \

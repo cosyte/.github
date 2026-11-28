@@ -17,6 +17,20 @@ so the next change to this file moves those lines under a heading with that name
 
 ## Unreleased
 
+- `release.yml` fills the "Current numbers" sections of a library's `testing-and-quality.md` and
+  `performance.md` at release, from what that release run measured, before the caller's
+  `pack-docs-cmd` packs the docs, so the docs archive on the GitHub release carries them
+  (`scripts/quality-numbers.mjs`, README.md, "The quality pages' current numbers"). The `version` job
+  gains the step "Measure the numbers for the quality pages" after the four gates, on release runs
+  only: it runs the caller's `test:coverage` once, where one exists, bounded at 15 minutes, and its
+  bound grows from 60 to 75 minutes to match. It gains the job output `quality-numbers-b64`. The
+  mutation gate writes the run it judged to `MUTATION_GATE_RECORD`; its verdicts and exit codes are
+  unchanged. The three release steps run the fill before the pack, on the pages under the `docs-dir` input. Nothing published to npm changes,
+  and nothing about when: the fill runs after the publish. A page with nothing measured for it, a
+  missing page, and a section holding more than the placeholder are left alone and named in the log;
+  no step can fail on any of it. No input, default, job id, secret or permission changed. Act on:
+  nothing. A caller that fills a section in its own `pack-docs-cmd` keeps working: it finds the
+  placeholder wherever this filled nothing.
 - Comments, and two message strings in `scripts/install-check.mjs`: no count or list of the
   repositories that call these workflows, and no internal reference such as a decision record
   number. `publish-reference.yml`, `release.yml` and `drift-check.yml` change in comment lines
