@@ -80,9 +80,10 @@ name: Release
 #                 already serves the version. See "A STAGED VERSION IS FINISHED BY WHICHEVER RUN SEES IT GO
 #                 LIVE" below.
 #
-#   ONE APPROVAL PER RELEASE, ON THE HALF THAT CANNOT BE UNDONE. Merging the Version PR is the human
-#   decision to release; the environment approval is that same decision confirmed on the runner that
-#   is about to make it permanent. Nothing is skipped and no approval is traded away.
+#   ONE APPROVAL PER RELEASE, ON THE HALF THAT CANNOT BE UNDONE. Merging the Version PR is the
+#   decision to release; the environment approval, by an approved maintainer account (for a patch,
+#   possibly an automated session working under it), is that same decision confirmed on the runner
+#   that is about to make it permanent. Nothing is skipped and no approval is traded away.
 #
 #   THE JOB ID `release` IS LOAD-BEARING AND IS NOT AN AESTHETIC CHOICE. A caller's check context for
 #   a reusable workflow is `<caller job id> / <called job id>`, so every caller's required-check
@@ -531,7 +532,7 @@ jobs:
   # THE UN-GATED HALF, AND EVERY WORD OF THAT IS DELIBERATE. This job references NO deployment
   # environment, so it never waits on an approval, and it is handed NO publish command and NO
   # `id-token: write`, so there is nothing here for an approval to protect. What it does is open or
-  # refresh the "Version Packages" pull request, which is the pull request whose MERGE is the human
+  # refresh the "Version Packages" pull request, which is the pull request whose MERGE is the
   # decision to release. See "THREE JOBS" at the top of this file.
   #
   # It also carries the protection gate, unconditionally, for every path this workflow has.
@@ -652,10 +653,10 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: .cosyte-release-tooling
           persist-credentials: false
-      # THE GATE, AND IT IS THE HUMAN GATE ON npm ENFORCED RATHER THAN ASSERTED. It reads the CALLING
+      # THE GATE, AND IT IS THE REVIEWER GATE ON npm ENFORCED, NOT ASSERTED. It reads the CALLING
       # repository's `release` environment with the automatic `GITHUB_TOKEN` (a reusable workflow's
       # `github` context is the caller's, and that token is scoped to the caller's repository, so this
-      # is a repository reading its own environments) and exits non-zero when the human gate is not
+      # is a repository reading its own environments) and exits non-zero when that gate is not
       # provably there: at least one required reviewer AND a deployment branch policy limited to the
       # literal default branch. Unreadable protection is not proof of protection and refuses too,
       # naming the repository and why. `scripts/environment-gate.mjs` holds the classification and the

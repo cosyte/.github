@@ -17,6 +17,11 @@ so the next change to this file moves those lines under a heading with that name
 
 ## Unreleased
 
+- `release.yml`: comments only. They no longer say that merging the Version PR is a human
+  decision or that the environment gate is a human gate: the `release` environment is approved by an
+  approved maintainer account, and a patch release may be approved by an automated session working
+  under it. No step, input, default, job id, output, secret or permission changed. Act on: nothing.
+
 - `pr-title.yml` now requires the scope: `type(scope): description`, with the optional `!` after the
   scope. A title with no scope, such as `fix: keep the escape sequence`, is refused, and the error
   message says the scope is required. Each repository takes the rule when its pin of this workflow

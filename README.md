@@ -1007,8 +1007,10 @@ below.
 
 ## The release environment gate
 
-**Nothing reaches npm from a `@cosyte/*` repository without a human who could have stopped it, and
-this is where that stops being a claim.** `release.yml` puts its **publishing** job in
+**Nothing reaches npm from a `@cosyte/*` repository until a required reviewer of that repository's
+`release` environment, an approved maintainer account, approves the run, and this is where that
+stops being a claim.** A patch release may be approved by an automated session working under that
+account. `release.yml` puts its **publishing** job in
 `environment: release`, and until 2026-08-23 a comment above that key asserted every caller had
 configured that environment with a required reviewer and a main-only deployment branch policy.
 **Nothing read a caller's actual configuration.**
@@ -2276,7 +2278,7 @@ writes that residual down for the dispatch and accepts it there **only** because
 That mechanism is the same one behind [the caller-side `actions: read`
 grant](#the-caller-side-grant-and-it-is-a-prerequisite) the release-environment gate needs. The
 difference is not technical, it is that somebody decided to pay for one and not the other:
-`actions: read` is a **read** that proves the human gate standing in front of a permanent publish,
+`actions: read` is a **read** that proves the reviewer gate standing in front of a permanent publish,
 and the grant is a one-line change in thirteen calling jobs. `issues: write` is a write that buys a
 notifier. Adding a fourth key to `release.yml`'s `permissions:` block is that same decision again,
 and `test/install-check.test.mjs` pins the set whole so it cannot be made by accident.
