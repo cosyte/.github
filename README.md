@@ -896,7 +896,7 @@ twice in the `version` job and twice in the `release` job, because `actions/chec
 workspace root clears that directory, so the tooling has to be fetched again after the caller's tree
 lands. An empty `ref:` is not an error for `actions/checkout`; it resolves the provider's default
 branch. So the release environment gate, the release-notes gate, the changelog gate and the publish
-floor were all running from whatever `main` held mid-run, on thirteen repositories, on a path that
+floor were all running from whatever `main` held mid-run, on every caller, on a path that
 runs every day, while the prose directly above each checkout said they came from the commit of this
 workflow file. Nothing was ever red. All four now read `${{ job.workflow_sha }}`, which is the one
 property the contexts reference defines for a called job, and the same one the docs-content delivery
@@ -1921,7 +1921,7 @@ source is named:
   | pnpm 10 and earlier | the npm CLI, by delegation | **npm 11.5.1 and Node 22.14.0** |
   | npm | the npm CLI | **npm 11.5.1 and Node 22.14.0** |
 
-  Every caller pins pnpm 10.0.0 or 10.34.5 today. Neither has OIDC code of its own, and neither needs
+  pnpm 10.0.0 and 10.34.5 have no OIDC code of their own, and neither needs
   any: `pnpm publish` packs the tarball and then runs `npm publish --ignore-scripts <tarball>` with its
   whole environment ([`publish.ts` at v10.34.5](https://github.com/pnpm/pnpm/blob/v10.34.5/releasing/plugin-commands-publishing/src/publish.ts#L278),
   [at v10.0.0](https://github.com/pnpm/pnpm/blob/v10.0.0/releasing/plugin-commands-publishing/src/publish.ts#L246)),
@@ -3391,7 +3391,7 @@ from `pull_request`.
 
 ## The em-dash gate
 
-Founder directive 2026-07-24: Cosyte never uses the em dash. Not in a file, not in a commit message,
+Cosyte never uses the em dash. Not in a file, not in a commit message,
 not in a pull-request title or body. [`scripts/check-no-emdash.mjs`](scripts/check-no-emdash.mjs)
 enforces it, [`.github/workflows/no-emdash.yml`](.github/workflows/no-emdash.yml) runs it, and
 [`test/check-no-emdash.test.mjs`](test/check-no-emdash.test.mjs) proves it still bites. Run it
@@ -3408,8 +3408,8 @@ files, plus 5 JavaScript escapes, rewritten in the same change. A gate landing b
 `main` on arrival; a sweep landing before its gate grows the character back on the next session.
 
 **The sweep changed comments and human-readable strings only, and that restriction is specific to
-this repository.** Thirteen repos call these workflows at `@main`, so a mistake in the YAML reds
-thirteen repos at once, and a required job gates all of its steps, so renaming a job id detaches any
+this repository.** A caller at `@main` runs the YAML as it stands, so a mistake in it reds every
+such caller at once, and a required job gates all of its steps, so renaming a job id detaches any
 ruleset entry naming it without error. Every workflow and `dependabot.yml` was verified to parse to a
 byte-identical tree before and after: no job id, step, condition, `run:` body, `uses:` ref or input or
 output name moved. **Keep that discipline when you fix a red here.**
