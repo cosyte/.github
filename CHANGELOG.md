@@ -17,6 +17,16 @@ so the next change to this file moves those lines under a heading with that name
 
 ## Unreleased
 
+- `release.yml`: comments only. The comment on `createGithubReleases: false` no longer says that
+  every caller sets `"changelog": false` and keeps `CHANGELOG.md` by hand; it says the release that
+  input would cut takes its body from the caller's `CHANGELOG.md` rather than from the derived
+  release notes. No step, input, default, job id, output, secret or permission changed. Act on:
+  nothing.
+
+## workflows-2026-11-28-0e2604222225
+
+2026-11-28. Act on: nothing, against `workflows-2026-11-28-33c699affe75`.
+
 - New composite action, `.github/actions/actionlint-install`: the one install of rhysd/actionlint's
   release binary, at version 1.7.12 and its pinned SHA-256, restored from the caller's Actions cache
   and downloaded with five retries only on a miss. A repository's own workflow can name it at a
@@ -24,21 +34,39 @@ so the next change to this file moves those lines under a heading with that name
   `job.workflow_sha` into `.cosyte-ci-tooling` and installs through the action; the install, the
   version, the SHA-256, the cache key and the lint are what they were. Everything under
   `.github/actions/` is now part of the state a published reference carries. No job id, input,
-  default, secret or permission changed. Act on: nothing.
+  default, secret or permission changed (#131). Act on: nothing.
+
+## workflows-2026-11-28-33c699affe75
+
+2026-11-28. Act on: nothing, against `workflows-2026-11-28-0bd69249cac5`.
 
 - `release.yml`: comments only. The comments that described the `release` environment approval no
   longer say that merging the Version PR is a human decision or that the environment gate is a human
   gate: the `release` environment is approved by an approved maintainer account, and a patch release
   may be approved by an automated session working under it. The environment gate step's name and
   the error title in `scripts/environment-gate.mjs` still say "proven human gate". No step, input,
-  default, job id, output, secret or permission changed. Act on: nothing.
+  default, job id, output, secret or permission changed (#129). Act on: nothing.
+
+## workflows-2026-11-28-0bd69249cac5
+
+2026-11-28. Act on: nothing, against `workflows-2026-11-10-398cd4ded647`.
+
+- The `ossf/scorecard-action` pin in `scorecard.yml` moves from 2.4.3 to 2.6.0 (#126).
+
+## workflows-2026-11-10-398cd4ded647
+
+2026-11-10. Act on: nothing, against `workflows-2026-11-10-51ae075d7b7c`.
 
 - `pr-title.yml` now requires the scope: `type(scope): description`, with the optional `!` after the
   scope. A title with no scope, such as `fix: keep the escape sequence`, is refused, and the error
   message says the scope is required. Each repository takes the rule when its pin of this workflow
   moves to a reference that carries this change. Act on: before moving the pin, check that the
   repository's Dependabot config sets `prefix: chore` with `include: scope`, so its titles read
-  `chore(deps): bump ...`, and that its pull requests are titled with a scope.
+  `chore(deps): bump ...`, and that its pull requests are titled with a scope (#122).
+
+## workflows-2026-11-10-51ae075d7b7c
+
+2026-11-10. Act on: nothing, against `workflows-2026-11-10-27aa79969b26`.
 
 - `weekly-mutation.yml`'s check that `cosyte-mutate` can shard no longer runs `<mutate-cmd> --help`.
   It runs `mutate-cmd` as written, once, with `COSYTE_MUTATE_SHARD` naming a shard no file can be in,
@@ -50,7 +78,7 @@ so the next change to this file moves those lines under a heading with that name
   after the full run. Inputs and their defaults, job ids, outputs, secrets and permissions are
   unchanged. **Act on:** with more than one shard, the check now runs your `mutate-cmd` once more
   than before, for seconds with a tool that shards; a command that does more than mutate (a build
-  before it, say) does that part in the check too.
+  before it, say) does that part in the check too (#121).
 
 ## workflows-2026-11-10-27aa79969b26
 
