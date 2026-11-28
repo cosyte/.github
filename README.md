@@ -96,6 +96,8 @@ The em dash gate also reads the pull request title, body, and commit messages: p
 - [`.github/workflows/`](.github/workflows): the reusable workflows a caller names (the table under
   [Reusable workflows](#reusable-workflows)), and the workflows that run on this repository itself,
   such as `self-check.yml`.
+- [`.github/actions/`](.github/actions): the composite actions those workflows run, which a
+  repository's own workflow can name too ([The actionlint install](#the-actionlint-install)).
 - [`scripts/`](scripts): the Node.js scripts those workflows run.
 - [`test/`](test): the `node:test` suites for the scripts and the workflows, with
   `test/workflow-reader.mjs`, the reader the `release.yml` tests share, and
@@ -329,6 +331,35 @@ A published reference is the release-tag form. A SHA is safer still and is alway
 cost of a name nobody can read; either one is a reference that does not move, which is the property
 that matters.
 
+## The actionlint install
+
+[`.github/actions/actionlint-install`](.github/actions/actionlint-install/action.yml) is the one
+install of actionlint here. `ci.yml`'s `actionlint` job and `self-check.yml`'s `actionlint` job both
+run it. It installs rhysd/actionlint's own release binary at one pinned version, checked against a
+pinned SHA-256 before it is unpacked, restores the release tarball from the calling repository's
+Actions cache and downloads it only when the cache holds no matching copy, retries a download five
+times, and fails when shellcheck is missing, since actionlint skips its shell checks without it. It
+takes no input, and leaves the binary at `${RUNNER_TEMP}/actionlint`, which its `path` output names.
+
+A repository that runs actionlint in its own workflow, rather than through `ci.yml`, names the action
+at the same published reference as its other `uses:` lines:
+
+```yaml
+    steps:
+      - uses: actions/checkout@<full SHA> # vX.Y.Z
+        with:
+          persist-credentials: false
+      - uses: cosyte/.github/.github/actions/actionlint-install@<full SHA> # workflows-YYYY-MM-DD-<sha12>
+      - run: '"${RUNNER_TEMP}/actionlint" -color'
+```
+
+`ci.yml` cannot name the action with a local `./` path, because in a reusable workflow that path
+names the caller's tree, and a `uses:` line cannot hold an expression. So its `actionlint` job checks
+this repository out at `job.workflow_sha` into `.cosyte-ci-tooling`, as `prepublish` does, and runs
+the action from there: a caller runs the action as of the reference it resolved.
+`test/actionlint-pinned.test.mjs` holds both jobs to the action and runs the install step against a
+fake download.
+
 ## The published reference, and what `@main` costs a caller
 
 Thirteen repositories call these workflows, and until each one moves its own `uses:` line, every push
@@ -361,8 +392,10 @@ demanded of nobody: an input added **with** a default breaks no caller, which is
 reusable workflow files (`REUSABLE_WORKFLOWS` in `scripts/reference-publish.mjs`) **plus everything
 under `scripts/`**, because `ci.yml` fetches `docs-content-check.mjs` and `prepublish-check.mjs` at
 `job.workflow_sha` and `release.yml` runs five more: a caller pinned to a reference runs those
-scripts as of that commit. So a script fix mints a reference (otherwise no caller could ever adopt
-it) whose note truthfully says there is nothing to act on. A README edit or a test change mints
+scripts as of that commit. **Everything under `.github/actions/`** is state too: `ci.yml` checks the
+composite actions out at the same commit, and a workflow in another repository names one at a
+reference ([The actionlint install](#the-actionlint-install)). So a script fix mints a reference
+(otherwise no caller could ever adopt it) whose note truthfully says there is nothing to act on. A README edit or a test change mints
 nothing.
 
 ### It refuses rather than publishing something it cannot stand behind
@@ -751,6 +784,30 @@ caller learns only by adopting: whether its own fixtures clear the scaling gate'
 `MIN_PHASE_MS` on a hosted runner, how long its own suite's comparison takes (decision 0005 measured
 about two minutes for six cases), and its own suite's false alarm rate, which is the calibration.
 
+### Budgets and the floor: no job runs `cosyte-bench gate` yet
+
+`@cosyte/bench` also judges a reading against a package's budgets (`bench/budgets.json`) and its
+floor (`bench/floor.json`) with `cosyte-bench gate`. **No job in `ci.yml`, or in any other workflow
+here, runs it**, and none will until a package has written its first budgets. Until then the
+scaling gate is the only performance check here that can fail a caller's build, and nothing fails
+one for being slower or larger than a budget, because no budget exists to fail it against.
+
+It is not wired ahead of a caller for three reasons, each of which a first caller's files settle:
+
+- **The reading must be taken in the job that judges it.** `gate` trusts a reading's own record that
+  it ran on a GitHub-hosted runner only when the same job took it, so the job runs `cosyte-bench run`
+  on the caller's build first, and how long that takes depends on the caller's suite.
+- **`gate` judges one reading at a time**, and a budget rule that matches no case in that reading
+  cannot be judged (exit 2). How a package with several suites lays out its budgets is the
+  package's choice to make, and the job follows it.
+- **A floor is compared with the base branch's floor** (`--base-floor`, or `--no-base-floor` for a
+  package's first one), so the job reads the base's `bench/floor.json` as well as the head's.
+
+When a package writes its first budgets from measured numbers, the job that runs `gate` is added
+here behind an input that is off by default, like `run-scaling-gate`, so a caller without budgets
+sees one more skipped check and nothing else. A package may write its first budgets and tighten
+them without waiting on anyone; loosening one is the owner's call.
+
 ## The docs-content gate
 
 **`check-docs-content` is OFF by default, and no caller changes behavior until it opts in by
@@ -878,7 +935,7 @@ workflow of this repository, which is the fact that was assumed and wrong.
 **It is a `workflow_call` workflow and it is not one a caller names.** The trigger is there because
 that is the only kind of file a `uses:` line resolves; it takes no input, is handed no secret, checks
 nothing out and asks for `contents: read`. The published reference tracks the reusables a caller
-names plus everything under `scripts/`, and this file is in neither set, so changing it mints
+names plus everything under `scripts/` and `.github/actions/`, and this file is in none of them, so changing it mints
 nothing and demands nothing of anybody. `test/workflow-sha-probe.test.mjs` asserts that wiring
 offline and runs the probe's own script against every answer a runner could give it.
 
