@@ -67,7 +67,7 @@ jobs:
       # that sets every pin to one version, and close the PRs. 2026-08-03 did that at v4.37.5, and
       # 2026-11-07 at v4.37.9 and then at v4.39.3.
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
           queries: ${{ inputs.queries }}
