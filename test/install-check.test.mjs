@@ -156,6 +156,22 @@ test("an npm: alias is a registry specifier", () => {
   assert.equal(isRegistrySpecifier("npm:@cosyte/hl7@^0.0.7"), true);
 });
 
+test("a specifier npm reads as a local path or tarball is refused, which a `:` and `/` rule missed", () => {
+  // npm takes each of these as a file on disk, relative to the install directory, not as a range.
+  for (const spec of [".", "..", "./x", "~", "~/x", "evil.tgz", "x.tar", "x.tar.gz", "X.TGZ", "1.0.0.tgz", "npm:x@evil.tgz", "npm:x@.."]) {
+    assert.equal(isRegistrySpecifier(spec), false, spec);
+  }
+});
+
+test("only a semver range, a dist-tag, or an npm: alias of one is a registry specifier", () => {
+  for (const spec of ["~1.2.3", "~> 1.2", ">= 1.0.0 < 2", "1.0.0 - 2.0.0", "v1.2.3", "1.x || >=2.5.0", "next", "beta-2", "npm:fast-check@^4.0.0", "npm:fast-check"]) {
+    assert.equal(isRegistrySpecifier(spec), true, spec);
+  }
+  for (const spec of ["^", "1.2.3.4", ">=", "1 ||", "-beta", "a b", "npm:", "npm:@scope@1", "npm:x@npm:y@1"]) {
+    assert.equal(isRegistrySpecifier(spec), false, spec);
+  }
+});
+
 test("empty and non-string specifiers are refused rather than thrown on", () => {
   assert.equal(isRegistrySpecifier(""), false);
   assert.equal(isRegistrySpecifier("   "), false);

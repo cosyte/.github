@@ -5,12 +5,15 @@
 // documentation directory, or no sample in it, skips, saying so by name.
 
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
-import { extractSamples, main, rewriteAssertions, samplePages } from '../scripts/tarball-samples.mjs';
+import { extractSamples, main, optionalPeers, rewriteAssertions, samplePages } from '../scripts/tarball-samples.mjs';
 
 /** Write `tree` (relative path to text) under a new directory. */
 function lay(tree) {
@@ -173,4 +176,168 @@ test('a docs directory can be named, and a name that leaves the repository is re
   assert.match(named.out, /no TypeScript or JavaScript sample under site\/docs\//);
   assert.equal((await cli(repo, ['--docs-dir', '../elsewhere'])).code, 2);
   assert.equal((await cli(repo, ['--docs-dir', '/etc'])).code, 2);
+});
+
+// ── Optional peers ──────────────────────────────────────────────────────────────────────────────
+//
+// npm installs a package's required peers on its own and leaves out every peer that
+// `peerDependenciesMeta` marks optional, so a sample that imports an optional peer (a property-test
+// helper importing `fast-check`, say) used to fail against a tarball that is fine. The gate installs
+// each optional peer from the package's own `peerDependencies` range, through the same hardened
+// install and the same registry, and nothing else: a sample importing a package the manifest does
+// not name still fails.
+
+test('the optional peers to install are read from the manifest, by its own ranges', () => {
+  assert.deepEqual(
+    optionalPeers({
+      peerDependencies: { 'peer-a': '^4.0.0', '@scope/peer-b': '>=1 <3', required: '^1.0.0' },
+      peerDependenciesMeta: { 'peer-a': { optional: true }, '@scope/peer-b': { optional: true }, required: { optional: false }, unranged: { optional: true } },
+    }),
+    { install: ['peer-a@^4.0.0', '@scope/peer-b@>=1 <3'], unranged: ['unranged'], refused: [] },
+  );
+  assert.deepEqual(optionalPeers({}), { install: [], unranged: [], refused: [] });
+});
+
+test('an optional peer whose range a registry cannot resolve, or whose name is not a package name, is refused', () => {
+  const { install, refused } = optionalPeers({
+    peerDependencies: { local: 'file:../local', shorthand: 'owner/repo', '--ignore-scripts=false': '1.0.0', fine: '1.0.0' },
+    peerDependenciesMeta: { local: { optional: true }, shorthand: { optional: true }, '--ignore-scripts=false': { optional: true }, fine: { optional: true } },
+  });
+  assert.deepEqual(install, ['fine@1.0.0']);
+  assert.deepEqual(refused.map((r) => r.name), ['local', 'shorthand', '--ignore-scripts=false']);
+});
+
+/**
+ * A registry on a local port that serves one package, `tarball-samples-peer@1.0.0`, and records
+ * every path asked of it. Anything else is a 404, as the public registry answers a name it lacks.
+ */
+async function peerRegistry() {
+  const source = lay({
+    'package.json': `${JSON.stringify({ name: 'tarball-samples-peer', version: '1.0.0', type: 'module', exports: { '.': './index.mjs' }, files: ['index.mjs'] })}\n`,
+    'index.mjs': 'export const double = (n) => n * 2;\n',
+  });
+  const packDir = mkdtempSync(join(tmpdir(), 'tarball-samples-peer-pack-'));
+  execFileSync('npm', ['pack', '--ignore-scripts', '--pack-destination', packDir, '--loglevel', 'error'], { cwd: source });
+  const tarball = readFileSync(join(packDir, 'tarball-samples-peer-1.0.0.tgz'));
+  const requested = [];
+  const server = createServer((req, res) => {
+    requested.push(req.url);
+    const base = `http://127.0.0.1:${server.address().port}`;
+    if (req.url === '/tarball-samples-peer') {
+      res.setHeader('content-type', 'application/json');
+      res.end(
+        JSON.stringify({
+          name: 'tarball-samples-peer',
+          'dist-tags': { latest: '1.0.0' },
+          versions: {
+            '1.0.0': {
+              name: 'tarball-samples-peer',
+              version: '1.0.0',
+              dist: {
+                tarball: `${base}/tarball-samples-peer/-/tarball-samples-peer-1.0.0.tgz`,
+                shasum: createHash('sha1').update(tarball).digest('hex'),
+                integrity: `sha512-${createHash('sha512').update(tarball).digest('base64')}`,
+              },
+            },
+          },
+        }),
+      );
+    } else if (req.url === '/tarball-samples-peer/-/tarball-samples-peer-1.0.0.tgz') {
+      res.setHeader('content-type', 'application/octet-stream');
+      res.end(tarball);
+    } else {
+      res.statusCode = 404;
+      res.end('{"error":"Not found"}');
+    }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { url: `http://127.0.0.1:${server.address().port}`, requested, close: () => new Promise((resolve) => server.close(resolve)) };
+}
+
+/** The fixture package, now naming `tarball-samples-peer` as an optional peer. */
+function packageWithOptionalPeer(page, peerSpec = '^1.0.0') {
+  const repo = packageWith(page);
+  const manifest = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
+  manifest.peerDependencies = { 'tarball-samples-peer': peerSpec };
+  manifest.peerDependenciesMeta = { 'tarball-samples-peer': { optional: true } };
+  writeFileSync(join(repo, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  return repo;
+}
+
+test('a sample that imports an optional peer runs, the peer installed from the registry by its range', { timeout: 120_000 }, async () => {
+  const registry = await peerRegistry();
+  try {
+    const repo = packageWithOptionalPeer(
+      [
+        '# Guide',
+        `${FENCE}js`,
+        'import { add } from "tarball-samples-fixture";',
+        'import { double } from "tarball-samples-peer";',
+        'double(add(1, 2)); // => 6',
+        FENCE,
+        '',
+      ].join('\n'),
+    );
+    const result = await cli(repo, ['--registry', registry.url]);
+    assert.equal(result.code, 0, result.out);
+    assert.match(result.out, /^optional peers installed with the tarball: tarball-samples-peer@\^1\.0\.0$/m);
+    assert.match(result.out, /^ran docs-content\/guide\.md:3$/m);
+    assert.ok(registry.requested.includes('/tarball-samples-peer/-/tarball-samples-peer-1.0.0.tgz'), registry.requested.join(', '));
+  } finally {
+    await registry.close();
+  }
+});
+
+test('a sample that imports a package the manifest neither depends on nor names as a peer still fails', { timeout: 120_000 }, async () => {
+  const registry = await peerRegistry();
+  try {
+    const repo = packageWithOptionalPeer(
+      [
+        '# Guide',
+        `${FENCE}js`,
+        'import { double } from "tarball-samples-peer";',
+        'double(1); // => 2',
+        FENCE,
+        `${FENCE}js`,
+        'import { anything } from "tarball-samples-stranger";',
+        FENCE,
+        '',
+      ].join('\n'),
+    );
+    const result = await cli(repo, ['--registry', registry.url]);
+    assert.equal(result.code, 1, result.out);
+    assert.match(result.out, /^ran docs-content\/guide\.md:3$/m);
+    assert.match(result.out, /^::error title=Sample failed against the tarball::docs-content\/guide\.md:7/m);
+    assert.equal(registry.requested.some((path) => path.includes('stranger')), false);
+  } finally {
+    await registry.close();
+  }
+});
+
+test('an optional peer with a range no registry resolves refuses the input and installs nothing', { timeout: 120_000 }, async () => {
+  const result = await cli(packageWithOptionalPeer(`${FENCE}js\nconst a = 1;\n${FENCE}\n`, 'file:../elsewhere'));
+  assert.equal(result.code, 2, result.out);
+  assert.match(result.out, /^::error title=Samples gate refused its input::.*tarball-samples-peer/m);
+  assert.doesNotMatch(result.out, /^packed /m);
+});
+
+test('an optional peer whose range npm would read as a local path or tarball refuses the input, naming it', { timeout: 120_000 }, async () => {
+  for (const spec of ['..', '.', 'evil.tgz', 'x.tar', 'x.tar.gz', '~/x']) {
+    const result = await cli(packageWithOptionalPeer(`${FENCE}js\nconst a = 1;\n${FENCE}\n`, spec));
+    assert.equal(result.code, 2, `${spec}: ${result.out}`);
+    assert.ok(result.out.includes(`tarball-samples-peer (${JSON.stringify(spec)})`), result.out);
+    assert.doesNotMatch(result.out, /^packed /m);
+  }
+});
+
+test('the optional peers are reported installed only when the install succeeded', { timeout: 120_000 }, async () => {
+  const registry = await peerRegistry();
+  try {
+    const result = await cli(packageWithOptionalPeer(`${FENCE}js\nconst a = 1;\n${FENCE}\n`, '^9.0.0'), ['--registry', registry.url]);
+    assert.equal(result.code, 1, result.out);
+    assert.match(result.out, /^::error title=Tarball did not install::/m);
+    assert.doesNotMatch(result.out, /optional peers installed/);
+  } finally {
+    await registry.close();
+  }
 });
