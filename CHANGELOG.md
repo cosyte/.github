@@ -17,6 +17,15 @@ so the next change to this file moves those lines under a heading with that name
 
 ## Unreleased
 
+- New composite action, `.github/actions/actionlint-install`: the one install of rhysd/actionlint's
+  release binary, at version 1.7.12 and its pinned SHA-256, restored from the caller's Actions cache
+  and downloaded with five retries only on a miss. A repository's own workflow can name it at a
+  published reference. `ci.yml`'s `actionlint` job now checks this repository out at
+  `job.workflow_sha` into `.cosyte-ci-tooling` and installs through the action; the install, the
+  version, the SHA-256, the cache key and the lint are what they were. Everything under
+  `.github/actions/` is now part of the state a published reference carries. No job id, input,
+  default, secret or permission changed. Act on: nothing.
+
 - `release.yml`: comments only. The comments that described the `release` environment approval no
   longer say that merging the Version PR is a human decision or that the environment gate is a human
   gate: the `release` environment is approved by an approved maintainer account, and a patch release

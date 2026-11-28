@@ -1,0 +1,87 @@
+name: Install actionlint
+description: >-
+  Install rhysd/actionlint's own release binary at one pinned version and SHA-256, from the Actions
+  cache when it holds a matching copy, into the runner's temporary directory.
+
+# ONE INSTALL FOR EVERY ACTIONLINT JOB. `ci.yml`'s `actionlint` job, `self-check.yml`'s `actionlint`
+# job, and any repository's own lint job run these steps, so the version, the SHA-256, the cache and
+# the retries are written once. A workflow in another repository names this action at a published
+# reference, as the full commit SHA with the reference name in a comment:
+#
+#   - uses: cosyte/.github/.github/actions/actionlint-install@<full SHA> # workflows-YYYY-MM-DD-<sha12>
+#   - run: '"${RUNNER_TEMP}/actionlint" -color'
+#
+# It takes no input. The binary lands at `${RUNNER_TEMP}/actionlint`, and the `path` output names it.
+#
+# WHY THE RELEASE BINARY. reviewdog/action-actionlint installs actionlint from v1.75.0 by piping a
+# download script from a fork (kjanat/actionlint) into bash. Here the official release asset is
+# downloaded at the version below and checked against the SHA-256 below before it is unpacked, so a
+# changed asset fails the step. Moving to a new version means changing the version and the SHA-256
+# together, in the restore key, the install step's `env:` and the save key; the tests hold the three
+# to one pair.
+#
+# THE RELEASE TARBALL IS CACHED in the calling repository's own Actions cache, keyed on the version
+# and the SHA-256, so a run that finds it never asks GitHub's release downloads, which answered 504
+# for hours on 2026-11-08 and failed every actionlint job. The cache is only where the bytes come
+# from: the install step checks the SHA-256 of whatever it unpacks, cached or downloaded, so a cache
+# entry is trusted no further than a download. A cache that cannot be reached is a miss with a
+# warning, never a failure. The cache steps use the runner's own cache token, so a caller grants no
+# permission for them.
+#
+# shellcheck is preinstalled on the hosted runner, and actionlint silently skips its shell checks
+# without it, so the install step refuses to continue when it is missing.
+
+outputs:
+  path:
+    description: The absolute path of the installed actionlint binary.
+    value: ${{ steps.install.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Restore the actionlint release from the cache
+      id: actionlint-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/actionlint-cache
+        key: actionlint-1.7.12-linux-amd64-8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    # A cached tarball whose hash matches is unpacked as it is. Anything else (no cached copy, or one
+    # that does not match) is downloaded, with bounded retries and curl's own backoff, and the
+    # download is checked against the same SHA-256 before it is unpacked.
+    - name: Install actionlint at the pinned version and checksum
+      id: install
+      shell: bash
+      env:
+        ACTIONLINT_VERSION: "1.7.12"
+        ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+      run: |
+        set -euo pipefail
+        tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+        cache_dir="${RUNNER_TEMP}/actionlint-cache"
+        if [ -f "${cache_dir}/${tarball}" ] \
+          && echo "${ACTIONLINT_SHA256}  ${cache_dir}/${tarball}" | sha256sum -c --status -; then
+          echo "actionlint ${ACTIONLINT_VERSION}: the cached release matches the pinned SHA-256."
+        else
+          if [ -f "${cache_dir}/${tarball}" ]; then
+            echo "::warning::the cached actionlint release does not match the pinned SHA-256, so it is downloaded again"
+          fi
+          mkdir -p "${cache_dir}"
+          curl -fsSL --retry 5 --retry-connrefused --retry-max-time 120 --connect-timeout 20 \
+            -o "${cache_dir}/${tarball}" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${tarball}"
+        fi
+        echo "${ACTIONLINT_SHA256}  ${cache_dir}/${tarball}" | sha256sum -c -
+        tar -xzf "${cache_dir}/${tarball}" -C "${RUNNER_TEMP}" actionlint
+        "${RUNNER_TEMP}/actionlint" --version
+        shellcheck --version
+        echo "path=${RUNNER_TEMP}/actionlint" >> "${GITHUB_OUTPUT}"
+    # Saved straight after the checked install and before any lint, so a run whose lint finds
+    # something still seeds the cache. Only on a miss: an entry is never rewritten, and a failed save
+    # is a warning. This step runs only after the install step passed, so what it saves is a tarball
+    # whose SHA-256 was just checked.
+    - name: Save the actionlint release to the cache
+      if: ${{ steps.actionlint-cache.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/actionlint-cache
+        key: ${{ steps.actionlint-cache.outputs.cache-primary-key }}

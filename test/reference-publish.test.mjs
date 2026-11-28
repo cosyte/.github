@@ -705,9 +705,12 @@ test('AC1: the state a caller resolves includes scripts/, so a script-only chang
   assert.match(verdict.note, /Nothing\. No `workflow_call` input/, 'and it demands nothing of a caller');
 });
 
-test('isStateFile counts the six workflows and scripts, and nothing a caller never runs', () => {
+test('isStateFile counts the reusable workflows, scripts and the composite actions, and nothing a caller never runs', () => {
   for (const name of REUSABLE_WORKFLOWS) assert.equal(isStateFile(`.github/workflows/${name}`), true);
   assert.equal(isStateFile('scripts/reference-publish.mjs'), true);
+  // A composite action a caller names at a reference, and `ci.yml` runs at the commit it resolved.
+  assert.equal(isStateFile('.github/actions/actionlint-install/action.yml'), true);
+  assert.equal(isStateFile('.github/actionlint.yaml'), false);
   assert.equal(isStateFile('.github/workflows/self-check.yml'), false);
   assert.equal(isStateFile('.github/workflows/publish-reference.yml'), false);
   assert.equal(isStateFile('README.md'), false);
@@ -1352,6 +1355,24 @@ test('a hand-made tag under the same prefix is not a reference, and never become
     'it is left strictly alone: not compared against, not moved, not deleted',
   );
   assert.equal(run('tag', '--list', 'workflows-old').trim(), 'workflows-old', 'and it still exists afterwards');
+});
+
+test('a change to a composite action alone is a new state and gets a new reference', async () => {
+  const { dir, run } = makePipelineRepo();
+  writeFile(dir, '.github/actions/tool/action.yml', 'runs:\n  using: composite\n  steps: []\n');
+  commitAt(dir, 'add the action', '2026-06-15T12:00:00+00:00');
+  const first = referenceFor(dir);
+  run('tag', first.reference);
+  writeFile(dir, '.github/actions/tool/action.yml', 'runs:\n  using: composite\n  steps: [] # changed\n');
+  commitAt(dir, 'change the action', '2026-07-01T12:00:00+00:00');
+  const second = referenceFor(dir);
+  assert.notEqual(second.reference, first.reference);
+
+  const result = await runMain(dir, { releases: [first.reference] });
+  assert.equal(result.status, 0, result.err);
+  assert.match(result.out, /action: publish/);
+  assert.match(result.notes[0], /\.github\/actions\/tool\/action\.yml/);
+  assert.ok(result.calls.some((call) => call.startsWith(`release create ${second.reference} `)));
 });
 
 test('AC1 end to end: a script-only change is a new state and gets a new reference', async () => {
