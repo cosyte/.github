@@ -21,6 +21,7 @@ import {
   checkDocument,
   readCatalog,
   regionsOf,
+  releaseLines,
   serialList,
 } from './package-lists.mjs';
 
@@ -32,12 +33,12 @@ const SCRIPT = join(HERE, 'package-lists.mjs');
 // A catalog of five libraries and Pathways, and three documents that follow it
 // ---------------------------------------------------------------------------
 
-function library(slug, tier, standard) {
+function library(slug, tier, standard, line = '0.1') {
   return {
     name: `@cosyte/${slug}`,
     slug,
     description: `The ${slug} library.`,
-    line: '0.1',
+    line,
     engines: { node: '>=22.0.0' },
     repository: `https://github.com/cosyte/${slug}`,
     docs: `https://docs.cosyte.com/${slug}`,
@@ -53,7 +54,7 @@ function rawCatalog() {
       library('hl7', 'standard', 'HL7 v2'),
       library('fhir', 'standard', 'FHIR'),
       library('x12', 'standard', 'X12'),
-      library('deid', 'built-on'),
+      library('deid', 'built-on', undefined, '0.2'),
       library('cli', 'built-on'),
     ],
     engine: {
@@ -64,6 +65,7 @@ function rawCatalog() {
       tier: 'engine',
       displayName: 'Pathways',
       status: 'in development',
+      line: '0.0',
       onNpm: false,
     },
   };
@@ -77,13 +79,18 @@ This policy covers our 5 open-source libraries and Pathways:
 
 - one library for each of 3 standards: \`@cosyte/hl7\`, \`@cosyte/fhir\`, and \`@cosyte/x12\`;
 - 2 libraries built on them: \`@cosyte/deid\` and \`@cosyte/cli\`;
-- [Pathways](https://github.com/cosyte/pathways), our integration engine, in development.
+- [Pathways](https://github.com/cosyte/pathways), our integration engine, in development, on the 0.0 line; the libraries on the 0.1 line, \`@cosyte/deid\` on the 0.2 line.
 
 <!-- catalog:roster:end -->
 
 ## Supported versions
 
-- **The 5 libraries:** the 0.1 line is supported.
+<!-- catalog:lines:start -->
+
+- **The 5 libraries:** the current line is supported: \`@cosyte/deid\` on the 0.2 line, the others on the 0.1 line.
+- **Pathways:** the 0.0 line.
+
+<!-- catalog:lines:end -->
 `;
 
 const CONTRIBUTING = `# Contributing
@@ -93,7 +100,7 @@ const CONTRIBUTING = `# Contributing
 This guide covers our 5 libraries, one for each of 3 standards (\`@cosyte/hl7\`,
 \`@cosyte/fhir\`, and \`@cosyte/x12\`) and 2 built on them (\`@cosyte/deid\` and
 \`@cosyte/cli\`), and [Pathways](https://github.com/cosyte/pathways), our integration engine, in
-development.
+development, on the 0.0 line; the libraries are on the 0.1 line, deid on the 0.2 line.
 
 <!-- catalog:roster:end -->
 `;
@@ -111,7 +118,7 @@ const PROFILE = `# Profile
 
 We publish 5 libraries: one for each of 3 standards (HL7 v2, FHIR, and X12) and 2 built on them
 (deid and cli). [Pathways](https://github.com/cosyte/pathways) is our integration engine, in
-development.
+development, on the 0.0 line. They are on the 0.1 line, deid on the 0.2 line.
 
 <!-- catalog:roster:end -->
 
@@ -249,6 +256,64 @@ test("Pathways' status and repository come from the catalog", () => {
   }
 });
 
+test('the release lines come from the catalog: the main line, then each other line with its libraries', () => {
+  assert.deepEqual(
+    releaseLines(readCatalog(rawCatalog())).map(({ line, libraries }) => [line, libraries.map((l) => l.slug)]),
+    [['0.1', ['hl7', 'fhir', 'x12', 'cli']], ['0.2', ['deid']]],
+  );
+});
+
+test('a library that moves to another line is a finding in every roster and lines list', () => {
+  const raw = rawCatalog();
+  raw.libraries[0].line = '0.2';
+  const found = lines(findingsOver(TEXTS, raw));
+  const wanted = 'which libraries are on the 0.2 line, whole and in the catalog\'s order: "hl7 and deid on the 0.2 line"';
+  assert.deepEqual(
+    found.filter((f) => f.includes(wanted)).map((f) => f.split(':').slice(0, 2).join(':')),
+    ['SECURITY.md:3', 'SECURITY.md:15', 'CONTRIBUTING.md:3', 'profile/README.md:3'],
+    found.join('\n'),
+  );
+});
+
+test('every library leaving a line makes each mention of it a finding', () => {
+  const raw = rawCatalog();
+  raw.libraries[3].line = '0.1';
+  const found = lines(findingsOver(TEXTS, raw));
+  for (const path of Object.keys(DOCUMENTS)) {
+    assert.ok(found.some((f) => f.startsWith(`${path}:`) && f.includes('"0.2 line" is no package\'s release line')), `${path}: ${found}`);
+  }
+});
+
+test('a list of the libraries on a line must be whole: one more or one fewer is a finding', () => {
+  const raw = rawCatalog();
+  raw.libraries[4].line = '0.2';
+  const found = lines(findingsOver(TEXTS, raw));
+  assert.ok(found.some((f) => f.startsWith('profile/README.md:3: ') && f.includes('"deid and cli on the 0.2 line"')), found.join('\n'));
+  const longer = { ...TEXTS, 'profile/README.md': PROFILE.replace(', deid on the 0.2 line', ', x12 and deid on the 0.2 line') };
+  assert.ok(
+    lines(findingsOver(longer)).some((f) => f.startsWith('profile/README.md:3: ') && f.includes('"deid on the 0.2 line"')),
+    'a name before the list, inside the same phrase, is not the catalog\'s list',
+  );
+});
+
+test("Pathways' release line comes from the catalog", () => {
+  const raw = rawCatalog();
+  raw.engine.line = '1.0';
+  const found = lines(findingsOver(TEXTS, raw));
+  for (const path of Object.keys(DOCUMENTS)) {
+    assert.ok(found.some((f) => f.startsWith(`${path}:`) && f.includes('the release line of Pathways, "the 1.0 line"')), `${path}: ${found}`);
+  }
+});
+
+test('a lines list is read like a roster, and SECURITY.md must carry one', () => {
+  const texts = { ...TEXTS, 'SECURITY.md': SECURITY.replace('the others on the 0.1 line', 'the others on the next line') };
+  assert.deepEqual(lines(findingsOver(texts)), [
+    'SECURITY.md:15: the lines list does not give the release line most libraries are on, "the 0.1 line".',
+  ]);
+  const without = { ...TEXTS, 'SECURITY.md': SECURITY.replace(/\n<!-- catalog:lines:start -->[^]*<!-- catalog:lines:end -->\n/, '') };
+  assert.ok(lines(findingsOver(without)).includes('SECURITY.md:0: there is no lines list (<!-- catalog:lines:start --> to <!-- catalog:lines:end -->).'));
+});
+
 test('a count outside any list is read too, and the finding names its line', () => {
   const text = 'One.\n\nOur 4 libraries, and all 7 of them.\n';
   assert.deepEqual(lines(checkCounts('SECURITY.md', text, readCatalog(rawCatalog()))), [
@@ -327,7 +392,7 @@ test('a list that is missing, unclosed, nested or of an unknown kind is a findin
       'X.md:2: a table list starts inside the roster list from line 1.',
     ),
   );
-  assert.ok(check('<!-- catalog:rooster:start -->\n').includes('X.md:1: "catalog:rooster" is not a list this check reads (roster, table).'));
+  assert.ok(check('<!-- catalog:rooster:start -->\n').includes('X.md:1: "catalog:rooster" is not a list this check reads (roster, table, lines).'));
   assert.ok(check('<!-- catalog:roster:end -->\n').includes('X.md:1: a roster list ends here, and none is open.'));
   assert.ok(
     check('<!-- catalog:roster:start -->\n<!-- catalog:table:end -->\n<!-- catalog:roster:end -->\n').includes(
@@ -351,6 +416,15 @@ test('a catalog without a field the check reads is refused, never compared', () 
   const noStatus = rawCatalog();
   delete noStatus.engine.status;
   assert.throws(() => readCatalog(noStatus), /engine has no status/);
+  const noLine = rawCatalog();
+  delete noLine.libraries[2].line;
+  assert.throws(() => readCatalog(noLine), /has no line/);
+  const noEngineLine = rawCatalog();
+  delete noEngineLine.engine.line;
+  assert.throws(() => readCatalog(noEngineLine), /engine has no line/);
+  const oddLine = rawCatalog();
+  oddLine.libraries[0].line = '0.1.15';
+  assert.throws(() => readCatalog(oddLine), /not major\.minor/);
 });
 
 // ---------------------------------------------------------------------------

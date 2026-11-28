@@ -21,9 +21,10 @@ public.
 
 We publish 14 libraries: one for each of 8 standards (HL7 v2, MLLP, FHIR, C-CDA, X12, NCPDP, ASTM,
 and DICOM) and 6 built on them (terminology, transform, deid, synth, dates, and cli). They are
-written in TypeScript and published to npm on the 0.1 line, the first release line whose public API
-we treat as settled. [Pathways](https://github.com/cosyte/pathways) is our integration engine, in
-development, built on these libraries.
+written in TypeScript and published to npm, each on its current release line: transform and deid on
+the 0.2 line, and the others on the 0.1 line. [Pathways](https://github.com/cosyte/pathways) is our
+integration engine, built on these libraries: released on npm on the 0.0 line, and still in
+development.
 
 <!-- catalog:roster:end -->
 
@@ -32,7 +33,7 @@ npm install @cosyte/hl7
 ```
 
 Each library installs on its own: swap `hl7` for any name in the table. All 14 are MIT licensed and
-support Node.js 22 or later, tested on 22 and 24.
+support Node.js 22 or later (`@cosyte/synth` needs 22.12 or later), tested on 22, 24, and 26.
 
 ## Libraries
 
@@ -65,7 +66,7 @@ support Node.js 22 or later, tested on 22 and 24.
 - [Discussions](https://github.com/cosyte/.github/discussions): the
   [0.1 announcement](https://github.com/cosyte/.github/discussions/70), questions, ideas, and what
   you build with the libraries. Report bugs in each library's own issue tracker.
-- [Pathways](https://github.com/cosyte/pathways): our integration engine, in development.
+- [Pathways](https://github.com/cosyte/pathways): our integration engine, released on the 0.0 line.
 - [Integration services](https://cosyte.com/integration-services?utm_source=github&utm_medium=profile&utm_campaign=evergreen&utm_content=start-services): we build, host and run
   integrations for teams that need one.
 - [cosyte.com](https://cosyte.com/?utm_source=github&utm_medium=profile&utm_campaign=evergreen&utm_content=start-site): who we are and what we build.
