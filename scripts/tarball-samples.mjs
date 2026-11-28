@@ -43,7 +43,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 
-import { DEFAULT_REGISTRY, isRegistrySpecifier, makeCleanRoom, probeChildEnv, runCommand } from './install-check.mjs';
+import { DEFAULT_REGISTRY, PACKAGE_NAME, isRegistrySpecifier, makeCleanRoom, probeChildEnv, runCommand } from './install-check.mjs';
 import { installTarball, packTree } from './prepublish-check.mjs';
 
 /** The fence languages that make a block a sample. */
@@ -151,9 +151,6 @@ export function samplePages(docsDir) {
   walk(docsDir);
   return found.sort();
 }
-
-/** An npm package name, scoped or not. Anything else (a leading `-` above all) is never an argument. */
-const PACKAGE_NAME = /^(?:@[a-z0-9~][a-z0-9._~-]*\/)?[a-z0-9~][a-z0-9._~-]*$/;
 
 /**
  * The optional peers to install with the tarball: every peer `peerDependenciesMeta` marks optional,
@@ -278,12 +275,12 @@ export async function main(argv, io = {}) {
     out(`packed ${path.basename(packed.tarball)}\n`);
     const room = await makeCleanRoom(work);
     const installed = await installTarball({ dir: room, tarball: packed.tarball, registry: flags.registry || DEFAULT_REGISTRY, packages: peers.install });
-    if (peers.install.length > 0) out(`optional peers installed with the tarball: ${peers.install.join(', ')}\n`);
     if (!installed.ok) {
       out(`::error title=Tarball did not install::${path.basename(packed.tarball)} did not install into a clean directory (npm exited ${installed.code}), so no sample could run against it.\n${installed.output}\n`);
       summary(['### Samples against the packed tarball: fail', '', `${path.basename(packed.tarball)} did not install into a clean directory.`]);
       return 1;
     }
+    if (peers.install.length > 0) out(`optional peers installed with the tarball: ${peers.install.join(', ')}\n`);
     const samplesDir = path.join(room, 'samples');
     mkdirSync(samplesDir, { recursive: true });
     const childEnv = probeChildEnv(room, env);

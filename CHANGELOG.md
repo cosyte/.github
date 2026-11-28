@@ -28,6 +28,15 @@ so the next change to this file moves those lines under a heading with that name
   caller passes none and is unchanged. No input, default, job id, secret or permission changed.
   Act on: nothing. A caller whose samples import an optional peer can now turn
   `run-tarball-samples` on.
+- A registry specifier (`isRegistrySpecifier` in `scripts/install-check.mjs`) is now matched
+  against an allow-list: a semver range, a dist-tag, or an `npm:` alias of one. Before, only a
+  spec carrying `:` or `/` was refused, so `.`, `..`, `~` and a name ending in `.tgz`, `.tar` or
+  `.tar.gz`, each of which npm installs from a local path, passed as registry specifiers. The
+  install gate and the package checks (`run-package-checks`) now report such a spec in
+  `dependencies`, `peerDependencies` or `optionalDependencies` as `non-registry-specifier`, and the
+  docs samples gate refuses it in an optional peer with exit 2. No input, default, job id, secret
+  or permission changed. Act on: nothing, unless a manifest names a local path that way; such a
+  package never installed from the registry for a reader.
 - `release.yml` fills the "Current numbers" sections of a library's `testing-and-quality.md` and
   `performance.md` at release, from what that release run measured, before the caller's
   `pack-docs-cmd` packs the docs, so the docs archive on the GitHub release carries them

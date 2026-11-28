@@ -195,25 +195,49 @@ export function withFetchTimeout(fetchImpl, timeoutMs = DEFAULT_FETCH_TIMEOUT_MS
 
 // ── Specifier classification ────────────────────────────────────────────────────────────────────
 //
-// A POSITIVE test, deliberately, rather than a blacklist of `file:`/`link:`/`portal:`/`git+`. A
+// AN ALLOW-LIST, deliberately, rather than a blacklist of `file:`/`link:`/`portal:`/`git+`. A
 // blacklist is only ever as good as its last update, and the thing being guarded is permanent. The
 // question asked is "can the registry resolve this", and only three shapes can:
 //
-//   a semver range or a dist-tag   `^0.0.7`, `>=0.0.0`, `1.29.0`, `latest`, `*`   (no `:` and no `/`)
-//   an `npm:` alias                `npm:@scope/other@^1`
+//   a semver range                 `^0.0.7`, `>=0.0.0`, `1.29.0`, `~1.2 || 2.x`, `1.0.0 - 2.0.0`, `*`
+//   a dist-tag                     `latest`, `next`: a letter, then letters, digits, `.`, `_`, `-`
+//   an `npm:` alias of either      `npm:@scope/other@^1`, `npm:other`
 //
-// Everything else is refused: anything carrying a protocol that is not `npm:` (`file:`, `link:`,
-// `portal:`, `workspace:`, `git+ssh:`, `https:`), and the GitHub shorthand `owner/repo`, which has
-// no protocol at all and is why the `/` clause is here rather than folded into the `:` clause.
+// Each is matched against its whole grammar. Everything else is refused: a protocol that is not
+// `npm:` (`file:`, `link:`, `workspace:`, `git+ssh:`, `https:`), the GitHub shorthand `owner/repo`,
+// and every spec npm reads as a path on disk. That last group passed an earlier rule that refused
+// only `:` and `/`: `.`, `..`, `~`, and a name ending in `.tgz`, `.tar` or `.tar.gz` (which would
+// otherwise look like a dist-tag) are each a local directory or tarball to npm. A tilde RANGE
+// (`~1.2.3`) is a range, so it passes; a `~` with no version after it does not.
+const SPEC_PART = "(?:\\d+|[xX*])";
+const SPEC_IDS = "[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*";
+const SPEC_VERSION = `v?${SPEC_PART}(?:\\.${SPEC_PART}(?:\\.${SPEC_PART}(?:-${SPEC_IDS})?(?:\\+${SPEC_IDS})?)?)?`;
+const SPEC_COMPARATOR = `(?:<=|>=|<|>|=|~>|~|\\^)?\\s*${SPEC_VERSION}`;
+const SPEC_SET = `(?:${SPEC_VERSION}\\s+-\\s+${SPEC_VERSION}|${SPEC_COMPARATOR}(?:\\s+${SPEC_COMPARATOR})*)`;
+const SEMVER_RANGE = new RegExp(`^\\s*${SPEC_SET}(?:\\s*\\|\\|\\s*${SPEC_SET})*\\s*$`);
+const DIST_TAG = /^[A-Za-z][A-Za-z0-9._-]*$/;
+const TARBALL_NAME = /\.(?:tgz|tar|tar\.gz)$/i;
+
+/** An npm package name, scoped or not. Never starts with `-`, `.` or `_`, so it is never a flag. */
+export const PACKAGE_NAME = /^(?:@[a-z0-9~][a-z0-9._~-]*\/)?[a-z0-9~][a-z0-9._~-]*$/;
+
+/** A semver range or a dist-tag, with no alias. */
+function isRangeOrTag(value) {
+  if (SEMVER_RANGE.test(value)) return true;
+  return DIST_TAG.test(value) && !TARBALL_NAME.test(value);
+}
+
 /** @param {string} spec */
 export function isRegistrySpecifier(spec) {
   if (typeof spec !== "string") return false;
   const value = spec.trim();
   if (value === "") return false;
-  if (value.includes(":")) return value.startsWith("npm:");
-  // `owner/repo` and `owner/repo#ref`, the protocol-less GitHub shorthand.
-  if (value.includes("/")) return false;
-  return true;
+  if (value.startsWith("npm:")) {
+    const alias = /^npm:((?:@[^/@\s]+\/)?[^/@\s]+)(?:@(.*))?$/s.exec(value);
+    if (!alias || !PACKAGE_NAME.test(alias[1])) return false;
+    return alias[2] === undefined || (alias[2].trim() !== "" && isRangeOrTag(alias[2].trim()));
+  }
+  return isRangeOrTag(value);
 }
 
 // Only the three fields that affect a CONSUMER's install tree. `devDependencies` is deliberately not

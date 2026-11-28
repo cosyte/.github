@@ -320,3 +320,24 @@ test('an optional peer with a range no registry resolves refuses the input and i
   assert.match(result.out, /^::error title=Samples gate refused its input::.*tarball-samples-peer/m);
   assert.doesNotMatch(result.out, /^packed /m);
 });
+
+test('an optional peer whose range npm would read as a local path or tarball refuses the input, naming it', { timeout: 120_000 }, async () => {
+  for (const spec of ['..', '.', 'evil.tgz', 'x.tar', 'x.tar.gz', '~/x']) {
+    const result = await cli(packageWithOptionalPeer(`${FENCE}js\nconst a = 1;\n${FENCE}\n`, spec));
+    assert.equal(result.code, 2, `${spec}: ${result.out}`);
+    assert.ok(result.out.includes(`tarball-samples-peer (${JSON.stringify(spec)})`), result.out);
+    assert.doesNotMatch(result.out, /^packed /m);
+  }
+});
+
+test('the optional peers are reported installed only when the install succeeded', { timeout: 120_000 }, async () => {
+  const registry = await peerRegistry();
+  try {
+    const result = await cli(packageWithOptionalPeer(`${FENCE}js\nconst a = 1;\n${FENCE}\n`, '^9.0.0'), ['--registry', registry.url]);
+    assert.equal(result.code, 1, result.out);
+    assert.match(result.out, /^::error title=Tarball did not install::/m);
+    assert.doesNotMatch(result.out, /optional peers installed/);
+  } finally {
+    await registry.close();
+  }
+});
