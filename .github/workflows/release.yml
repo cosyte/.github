@@ -549,7 +549,7 @@ jobs:
     # write` is the Version PR itself. `id-token: write` is deliberately ABSENT: it is the npm
     # credential now (trusted publishing exchanges it for a publish token) as well as what signs
     # provenance, this job cannot publish, and a token that can mint a publish has no business
-    # existing on a runner no human approved.
+    # existing on a runner no reviewer approved.
     permissions:
       contents: write # checkout + push the changeset-release branch
       pull-requests: write # open the "Version Packages" PR
@@ -572,7 +572,7 @@ jobs:
     # `is-release` IS NARROWED BY TWO CONJUNCTS, AND BOTH CAN ONLY WITHHOLD. A version the notes gate
     # calls pending but npm ALREADY SERVES has nothing left to publish: usually it is a stage a
     # maintainer promoted after its own run stopped watching, and a direct publish whose release step
-    # never finished lands here too. Starting the environment-held job for it would ask a human to
+    # never finished lands here too. Starting the environment-held job for it would ask a reviewer to
     # approve a publish of a version npm already has, and on the staged arm the run would red after
     # that approval. So `steps.promoted.outputs.live` takes it out: an empty or unreadable answer is
     # not `true`, so every fault there leaves `is-release` exactly what the notes gate said.
@@ -765,7 +765,7 @@ jobs:
       # makes setup-node write an `.npmrc` holding `//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}`
       # and point `NPM_CONFIG_USERCONFIG` at it. This job publishes nothing and holds no npm
       # credential, so asking for that file would create a registry credential file on a runner no
-      # human approved, for no consumer: `pnpm install --frozen-lockfile` and `pnpm attw` both read
+      # reviewer approved, for no consumer: `pnpm install --frozen-lockfile` and `pnpm attw` both read
       # the public registry anonymously, and `registry=https://registry.npmjs.org` is a restatement of
       # pnpm's and npm's own default. No job in this file sets it now: the publish job below
       # authenticates by OIDC, which needs no credential file.
@@ -897,7 +897,7 @@ jobs:
       # `$RUNNER_TEMP` is per-job. The publish job runs on a different runner with a different temp
       # directory, so the file the step above wrote is simply not there. The alternative to carrying
       # it is re-deriving it after the approval, and that is not an alternative: it would publish a
-      # body this gate never proved, derived from the tree as it stood after a human said yes. Derived
+      # body this gate never proved, derived from the tree as it stood after the approval. Derived
       # once, carried whole, asserted on both sides of the publish.
       #
       # WHY A JOB OUTPUT AND NOT AN UPLOADED ARTIFACT. Both are "the bytes travel"; the job output
@@ -991,7 +991,7 @@ jobs:
       #
       # IT RUNS IN THE UN-GATED JOB, WHICH IS WHAT MAKES IT A GATE RATHER THAN A REPORT: at this point
       # npm is untouched, the publish job has not been asked for, and the cost of being wrong is a
-      # re-run rather than a human's approval spent on a release that was never going to be correct.
+      # re-run rather than a reviewer's approval spent on a release that was never going to be correct.
       # It reads the version from the notes gate above rather than re-deriving it, so the two cannot
       # disagree.
       #
@@ -1188,7 +1188,7 @@ jobs:
           # NO npm CREDENTIAL, WHICH IS THE POINT OF THE SPLIT. No npm token exists any more, and the
           # only way anything in this file authenticates to npm is the OIDC exchange `id-token:
           # write` allows, which this job does not hold. A version job that could make it would be a
-          # new window on a publish credential that no human ever approved, even though nothing in
+          # new window on a publish credential that no reviewer ever approved, even though nothing in
           # this job can publish. There is nothing to leak here because there is nothing here.
           GITHUB_TOKEN: ${{ secrets.RELEASE_PR_TOKEN || secrets.GITHUB_TOKEN }}
       # DELETE THE RELEASE CREDENTIAL FROM DISK AS SOON AS ITS LAST CONSUMER HAS FINISHED.
@@ -1265,7 +1265,7 @@ jobs:
   #
   #   `needs: version` is what makes the protection gate above load-bearing for this job: this job
   #   cannot start until that one has succeeded, and that one refuses the run unless the caller's
-  #   `release` environment is a proven human gate. So the environment on this job is both proven
+  #   `release` environment is a proven reviewer gate. So the environment on this job is both proven
   #   and enforced, in that order.
   #
   #   `if:` IS THE DISCRIMINATOR, AND IT IS `is-release`, DERIVED IN THE JOB ABOVE. It is the same
@@ -1286,7 +1286,7 @@ jobs:
     # says so, never a killed one. 360 is the platform default too; it is written here so the ordering
     # is pinned by `test/promotion.test.mjs` rather than implied.
     timeout-minutes: 360
-    # THE HUMAN GATE ON npm publish. This key puts THIS job, and only this job, in the caller's
+    # THE REVIEWER GATE ON npm publish. This key puts THIS job, and only this job, in the caller's
     # `release` environment: "when a workflow job references an environment, the job won't start
     # until all of the environment's protection rules pass", and "a job also cannot access secrets
     # that are defined in an environment until all the deployment protection rules pass". Everything
@@ -1837,7 +1837,7 @@ jobs:
       # THAT MECHANISM IS EXACTLY WHY `actions: read` IN THE VERSION AND RELEASE JOBS HAS A CALLER-SIDE
       # PRECONDITION, and it is the one permission that is now expected in a caller's `permissions:`
       # block alongside contents/id-token/pull-requests. The difference is that a reviewer decided to
-      # pay for it: `actions: read` is a READ that proves the human gate on this publish, and the
+      # pay for it: `actions: read` is a READ that proves the reviewer gate on this publish, and the
       # thirteen grants are a one-line change each. `issues: write` is a write, buys a notifier, and
       # nobody has made that call. Read "THE CALLER-SIDE PRECONDITION" at the top before adding a
       # third.
