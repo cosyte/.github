@@ -96,6 +96,8 @@ The em dash gate also reads the pull request title, body, and commit messages: p
 - [`.github/workflows/`](.github/workflows): the reusable workflows a caller names (the table under
   [Reusable workflows](#reusable-workflows)), and the workflows that run on this repository itself,
   such as `self-check.yml`.
+- [`.github/actions/`](.github/actions): the composite actions those workflows run, which a
+  repository's own workflow can name too ([The actionlint install](#the-actionlint-install)).
 - [`scripts/`](scripts): the Node.js scripts those workflows run.
 - [`test/`](test): the `node:test` suites for the scripts and the workflows, with
   `test/workflow-reader.mjs`, the reader the `release.yml` tests share, and
@@ -329,6 +331,35 @@ A published reference is the release-tag form. A SHA is safer still and is alway
 cost of a name nobody can read; either one is a reference that does not move, which is the property
 that matters.
 
+## The actionlint install
+
+[`.github/actions/actionlint-install`](.github/actions/actionlint-install/action.yml) is the one
+install of actionlint here. `ci.yml`'s `actionlint` job and `self-check.yml`'s `actionlint` job both
+run it. It installs rhysd/actionlint's own release binary at one pinned version, checked against a
+pinned SHA-256 before it is unpacked, restores the release tarball from the calling repository's
+Actions cache and downloads it only when the cache holds no matching copy, retries a download five
+times, and fails when shellcheck is missing, since actionlint skips its shell checks without it. It
+takes no input, and leaves the binary at `${RUNNER_TEMP}/actionlint`, which its `path` output names.
+
+A repository that runs actionlint in its own workflow, rather than through `ci.yml`, names the action
+at the same published reference as its other `uses:` lines:
+
+```yaml
+    steps:
+      - uses: actions/checkout@<full SHA> # vX.Y.Z
+        with:
+          persist-credentials: false
+      - uses: cosyte/.github/.github/actions/actionlint-install@<full SHA> # workflows-YYYY-MM-DD-<sha12>
+      - run: '"${RUNNER_TEMP}/actionlint" -color'
+```
+
+`ci.yml` cannot name the action with a local `./` path, because in a reusable workflow that path
+names the caller's tree, and a `uses:` line cannot hold an expression. So its `actionlint` job checks
+this repository out at `job.workflow_sha` into `.cosyte-ci-tooling`, as `prepublish` does, and runs
+the action from there: a caller runs the action as of the reference it resolved.
+`test/actionlint-pinned.test.mjs` holds both jobs to the action and runs the install step against a
+fake download.
+
 ## The published reference, and what `@main` costs a caller
 
 Thirteen repositories call these workflows, and until each one moves its own `uses:` line, every push
@@ -361,8 +392,10 @@ demanded of nobody: an input added **with** a default breaks no caller, which is
 reusable workflow files (`REUSABLE_WORKFLOWS` in `scripts/reference-publish.mjs`) **plus everything
 under `scripts/`**, because `ci.yml` fetches `docs-content-check.mjs` and `prepublish-check.mjs` at
 `job.workflow_sha` and `release.yml` runs five more: a caller pinned to a reference runs those
-scripts as of that commit. So a script fix mints a reference (otherwise no caller could ever adopt
-it) whose note truthfully says there is nothing to act on. A README edit or a test change mints
+scripts as of that commit. **Everything under `.github/actions/`** is state too: `ci.yml` checks the
+composite actions out at the same commit, and a workflow in another repository names one at a
+reference ([The actionlint install](#the-actionlint-install)). So a script fix mints a reference
+(otherwise no caller could ever adopt it) whose note truthfully says there is nothing to act on. A README edit or a test change mints
 nothing.
 
 ### It refuses rather than publishing something it cannot stand behind
@@ -878,7 +911,7 @@ workflow of this repository, which is the fact that was assumed and wrong.
 **It is a `workflow_call` workflow and it is not one a caller names.** The trigger is there because
 that is the only kind of file a `uses:` line resolves; it takes no input, is handed no secret, checks
 nothing out and asks for `contents: read`. The published reference tracks the reusables a caller
-names plus everything under `scripts/`, and this file is in neither set, so changing it mints
+names plus everything under `scripts/` and `.github/actions/`, and this file is in none of them, so changing it mints
 nothing and demands nothing of anybody. `test/workflow-sha-probe.test.mjs` asserts that wiring
 offline and runs the probe's own script against every answer a runner could give it.
 

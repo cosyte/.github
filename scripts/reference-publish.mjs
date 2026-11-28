@@ -59,8 +59,9 @@
 // WHAT COUNTS AS A CHANGE, AND WHY THE TWO LISTS ARE NOT THE SAME LIST
 // ---------------------------------------------------------------------------
 //
-// WHETHER TO PUBLISH is decided on the STATE a caller resolves: the six workflow files plus
-// everything under `scripts/`. That second half is not decoration. `ci.yml` fetches
+// WHETHER TO PUBLISH is decided on the STATE a caller resolves: the reusable workflow files,
+// everything under `scripts/`, and everything under `.github/actions/`, the composite actions a
+// workflow in a caller's repository names at a reference. The `scripts/` half is not decoration. `ci.yml` fetches
 // `scripts/docs-content-check.mjs` and `scripts/prepublish-check.mjs` at `github.job_workflow_sha`,
 // and `release.yml` runs five more, so a caller pinned to a reference runs the scripts AS OF THAT
 // COMMIT. Publishing on workflow-file changes alone would leave a script fix with no reference to
@@ -137,14 +138,16 @@ export const NOTE_FILE_LIST_CAP = 40;
 /**
  * Is this path part of the state a caller resolves when it names a reference?
  *
- * The six workflow files, plus `scripts/`, which those workflows fetch and run at
- * `github.job_workflow_sha`. `test/`, `README.md` and the community-health files are NOT: nothing a
+ * The reusable workflow files, plus `scripts/`, which those workflows fetch and run at
+ * `job.workflow_sha`, plus `.github/actions/`, which `ci.yml` checks out at the same commit and a
+ * workflow in a caller's repository names at a reference. `test/`, `README.md` and the community-health files are NOT: nothing a
  * caller runs reads them, and minting a reference for a README edit would make the reference stream
  * noise rather than signal.
  * @param {string} file
  */
 export function isStateFile(file) {
   if (file.startsWith('scripts/')) return true;
+  if (file.startsWith('.github/actions/')) return true;
   return REUSABLE_WORKFLOWS.some((name) => file === `.github/workflows/${name}`);
 }
 
@@ -889,7 +892,7 @@ export function composeNote(facts) {
     body.push('## What moved in the state a caller resolves');
     body.push('');
     body.push(
-      'That state is the reusable workflows plus everything under `scripts/`, which those workflows fetch and run at the commit a caller resolved.',
+      'That state is the reusable workflows, everything under `scripts/`, which those workflows fetch and run at the commit a caller resolved, and everything under `.github/actions/`, the composite actions a caller names at a reference.',
     );
     body.push('');
     if (!previous) {
@@ -1026,7 +1029,7 @@ export function decide(facts, options = {}) {
       title: 'No new reference was needed',
       message: [
         `Nothing a caller resolves has changed since \`${previous.reference}\` (commit \`${previous.commit}\`).`,
-        'The reusable workflows and every file under `scripts/` are byte identical at this commit, so a second reference would name the same state under a different name.',
+        'The reusable workflows and every file under `scripts/` and `.github/actions/` are byte identical at this commit, so a second reference would name the same state under a different name.',
         `Callers stay on \`${previous.reference}\`.`,
       ].join('\n'),
       outputs: { action: 'none', reference: '', commit: current.commit },
@@ -1328,7 +1331,7 @@ export function runCommand(command, args, options = {}) {
  * @param {(args: string[]) => Promise<any>} git
  */
 export async function gatherState(ref, git) {
-  const listed = await git(['ls-tree', '-r', '--name-only', ref, '--', '.github/workflows', 'scripts']);
+  const listed = await git(['ls-tree', '-r', '--name-only', ref, '--', '.github/workflows', '.github/actions', 'scripts']);
   if (!listed.ok) {
     return { ok: false, reason: `the tree at ${ref} could not be listed: ${(listed.stderr ?? '').trim()}` };
   }
