@@ -24,6 +24,16 @@ so the next change to this file moves those lines under a heading with that name
   must not be re-run, without the record number. No step, input, default, job id, output, secret or
   permission changed. Act on: nothing.
 
+## workflows-2026-11-28-a7d6ffa68367
+
+2026-11-28. Act on: nothing, against `workflows-2026-11-28-0e2604222225`.
+
+- `release.yml`: comments only. The comment on `createGithubReleases: false` no longer says that
+  every caller sets `"changelog": false` and keeps `CHANGELOG.md` by hand; it says the release that
+  input would cut takes its body from the caller's `CHANGELOG.md` rather than from the derived
+  release notes. No step, input, default, job id, output, secret or permission changed (#130). Act
+  on: nothing.
+
 ## workflows-2026-11-28-0e2604222225
 
 2026-11-28. Act on: nothing, against `workflows-2026-11-28-33c699affe75`.
