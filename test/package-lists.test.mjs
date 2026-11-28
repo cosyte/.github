@@ -401,6 +401,101 @@ test('a list that is missing, unclosed, nested or of an unknown kind is a findin
   );
 });
 
+// ---------------------------------------------------------------------------
+// A library the catalog says is not on npm
+// ---------------------------------------------------------------------------
+
+/** The catalog above with one more standard's library, `@cosyte/ihe`, that is not on npm. */
+function catalogWithUnreleased(line = '0.3') {
+  const raw = rawCatalog();
+  const { npm, ...ihe } = library('ihe', 'standard', 'IHE', line);
+  raw.libraries.splice(3, 0, { ...ihe, onNpm: false });
+  return raw;
+}
+
+test('a library not on npm is in no list, count or release line, so documents without it pass', () => {
+  assert.deepEqual(lines(findingsOver(TEXTS, catalogWithUnreleased())), []);
+  const onNpm = catalogWithUnreleased();
+  for (const each of onNpm.libraries) if (each.slug !== 'ihe') each.onNpm = true;
+  assert.deepEqual(lines(findingsOver(TEXTS, onNpm)), [], 'an explicit onNpm: true changes nothing');
+});
+
+test('a library not on npm, listed or counted as published, is a finding', () => {
+  const raw = catalogWithUnreleased();
+  const listed = { ...TEXTS, 'profile/README.md': PROFILE.replace('(HL7 v2, FHIR, and X12)', '(HL7 v2, FHIR, X12, and IHE)') };
+  assert.ok(lines(findingsOver(listed, raw)).some((f) => f.startsWith('profile/README.md:3: ') && f.includes('libraries for a standard')));
+  const packages = { ...TEXTS, 'SECURITY.md': SECURITY.replace('`@cosyte/fhir`, and `@cosyte/x12`', '`@cosyte/fhir`, `@cosyte/x12`, and `@cosyte/ihe`') };
+  const found = lines(findingsOver(packages, raw));
+  assert.ok(found.some((f) => f.startsWith('SECURITY.md:3: ') && f.includes('libraries for a standard')), found.join('\n'));
+  assert.ok(found.some((f) => f.startsWith('SECURITY.md:7: ') && f.includes('@cosyte/ihe is not on npm')), found.join('\n'));
+  const counted = { ...TEXTS, 'CONTRIBUTING.md': CONTRIBUTING.replace('our 5 libraries', 'our 6 libraries') };
+  assert.deepEqual(lines(findingsOver(counted, raw)), [
+    'CONTRIBUTING.md:5: "6 libraries" counts 6 libraries; the catalog has 5.',
+  ]);
+  const line = { ...TEXTS, 'SECURITY.md': SECURITY.replace('the others on the 0.1 line', 'ihe on the 0.3 line, the others on the 0.1 line') };
+  assert.ok(lines(findingsOver(line, raw)).some((f) => f.includes('"0.3 line" is no package\'s release line')));
+});
+
+test('a library not on npm has no table row and no npm link anywhere', () => {
+  const raw = catalogWithUnreleased();
+  const npmRow = row('ihe');
+  const withRow = { ...TEXTS, 'profile/README.md': PROFILE.replace(row('x12'), `${row('x12')}\n${npmRow}`) };
+  assert.deepEqual(lines(findingsOver(withRow, raw)), [
+    'profile/README.md:22: the table has a row for `@cosyte/ihe`, which the catalog says is not on npm; ' +
+      'the table lists what installs from npm.',
+    'profile/README.md:22: @cosyte/ihe is not on npm, and this links to https://www.npmjs.com/package/@cosyte/ihe.',
+  ]);
+  const linked = { ...TEXTS, 'CONTRIBUTING.md': `${CONTRIBUTING}\nSee [ihe](https://www.npmjs.com/package/@cosyte/ihe), not yet released.\n` };
+  assert.deepEqual(lines(findingsOver(linked, raw)), [
+    'CONTRIBUTING.md:12: @cosyte/ihe is not on npm, and this links to https://www.npmjs.com/package/@cosyte/ihe.',
+  ]);
+  const otherPackage = { ...TEXTS, 'CONTRIBUTING.md': `${CONTRIBUTING}\nSee https://www.npmjs.com/package/@cosyte/ihe-extra.\n` };
+  assert.deepEqual(lines(findingsOver(otherPackage, raw)), [], 'a longer name is another package');
+});
+
+test('a library not on npm may be named only as not released', () => {
+  const raw = catalogWithUnreleased();
+  const bullet = '- `@cosyte/ihe`, for IHE, which is not released yet;\n';
+  const named = { ...TEXTS, 'SECURITY.md': SECURITY.replace('- [Pathways]', `${bullet}- [Pathways]`) };
+  assert.deepEqual(lines(findingsOver(named, raw)), []);
+  for (const said of ['not yet released', 'not on npm', 'unreleased']) {
+    const text = `${CONTRIBUTING}\nThe IHE library, \`@cosyte/ihe\`, is ${said}. It has a repository.\n`;
+    assert.deepEqual(lines(findingsOver({ ...TEXTS, 'CONTRIBUTING.md': text }, raw)), [], said);
+  }
+  const bare = { ...TEXTS, 'SECURITY.md': SECURITY.replace('- [Pathways]', '- `@cosyte/ihe`, for IHE;\n- [Pathways]') };
+  assert.deepEqual(lines(findingsOver(bare, raw)), [
+    'SECURITY.md:9: @cosyte/ihe is not on npm, and the sentence that names it does not say it is not released.',
+  ]);
+  const nextSentence = { ...TEXTS, 'CONTRIBUTING.md': `${CONTRIBUTING}\nUse \`@cosyte/ihe\`. Pathways is not released.\n` };
+  assert.deepEqual(lines(findingsOver(nextSentence, raw)), [
+    'CONTRIBUTING.md:12: @cosyte/ihe is not on npm, and the sentence that names it does not say it is not released.',
+  ]);
+});
+
+test('the onNpm flag must be a boolean, and a library not on npm has no npm address', () => {
+  const odd = catalogWithUnreleased();
+  odd.libraries[3].onNpm = 'no';
+  assert.throws(() => readCatalog(odd), /onNpm "no", which is not true or false/);
+  const contradicts = catalogWithUnreleased();
+  contradicts.libraries[3].npm = 'https://www.npmjs.com/package/@cosyte/ihe';
+  assert.throws(() => readCatalog(contradicts), /@cosyte\/ihe is not on npm and has an npm address/);
+  const publishedWithout = catalogWithUnreleased();
+  publishedWithout.libraries[3].onNpm = true;
+  assert.throws(() => readCatalog(publishedWithout), /has no npm/);
+  const none = rawCatalog();
+  for (const each of none.libraries) {
+    each.onNpm = false;
+    delete each.npm;
+  }
+  assert.throws(() => readCatalog(none), /the catalog lists no library on npm/);
+});
+
+test('the command names a library not on npm in its report', () => {
+  const result = runOver(TEXTS, catalogWithUnreleased());
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /: 5 libraries and Pathways, and @cosyte\/ihe, which is not on npm\)\n$/);
+});
+
 test('a catalog without a field the check reads is refused, never compared', () => {
   assert.throws(() => readCatalog({}), CheckError);
   assert.throws(() => readCatalog({ libraries: [], engine: rawCatalog().engine }), CheckError);
