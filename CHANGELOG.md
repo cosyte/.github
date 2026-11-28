@@ -25,7 +25,7 @@ so the next change to this file moves those lines under a heading with that name
   only: it runs the caller's `test:coverage` once, where one exists, bounded at 15 minutes, and its
   bound grows from 60 to 75 minutes to match. It gains the job output `quality-numbers-b64`. The
   mutation gate writes the run it judged to `MUTATION_GATE_RECORD`; its verdicts and exit codes are
-  unchanged. The three release steps run the fill before the pack. Nothing published to npm changes,
+  unchanged. The three release steps run the fill before the pack, on the pages under the `docs-dir` input. Nothing published to npm changes,
   and nothing about when: the fill runs after the publish. A page with nothing measured for it, a
   missing page, and a section holding more than the placeholder are left alone and named in the log;
   no step can fail on any of it. No input, default, job id, secret or permission changed. Act on:

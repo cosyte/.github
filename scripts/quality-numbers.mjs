@@ -108,8 +108,9 @@ const why = (error) => String(error instanceof Error ? error.message : error).sp
 /** The coverage totals `json-summary` wrote, or why there are none. */
 function readCoverage(repo, coverageRun) {
   if (coverageRun === 'skipped') return { status: 'not-measured', reason: 'package.json has no test:coverage script' };
-  // 124 is what `timeout` exits with when it stops the run at its bound.
-  if (coverageRun === '124') return { status: 'not-measured', reason: `the coverage run (\`${COVERAGE_COMMAND}\`) did not finish inside its 15 minute bound` };
+  // 124 is what `timeout` exits with when it stops the run at its bound, and 137 when it has to kill
+  // it after the grace period; the workflow sets both so the run ends inside 15 minutes.
+  if (coverageRun === '124' || coverageRun === '137') return { status: 'not-measured', reason: `the coverage run (\`${COVERAGE_COMMAND}\`) did not finish inside its 15 minute bound` };
   if (coverageRun !== '0') return { status: 'not-measured', reason: `the coverage run (\`${COVERAGE_COMMAND}\`) exited with status ${coverageRun}` };
   const file = path.join(repo, 'coverage', 'coverage-summary.json');
   if (!existsSync(file)) return { status: 'not-measured', reason: 'the coverage run left no coverage/coverage-summary.json' };
@@ -266,13 +267,17 @@ export function measure(options, io = {}) {
 // -- rendering -------------------------------------------------------------------------------------
 
 /**
- * Text made safe for a Markdown table cell or a line of MDX prose: a backslash first, then a pipe,
- * a brace and an angle bracket, so none ends a cell or opens an expression or a tag.
+ * Text made safe for a Markdown table cell or a line of MDX prose: every line break folded to a
+ * space, so none ends a table row or starts a line MDX reads as an import, then a backslash, then a
+ * pipe, a brace and an angle bracket, so none ends a cell or opens an expression or a tag.
  *
  * @param {string} text
  */
 export function cell(text) {
-  return String(text).replace(/\\/g, '\\\\').replace(/[|{}<>]/g, (c) => `\\${c}`);
+  return String(text)
+    .replace(/\r?\n|\r/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/[|{}<>]/g, (c) => `\\${c}`);
 }
 
 /** Text in code font, with any backtick in it made a quote so it cannot close the span. */

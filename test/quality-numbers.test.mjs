@@ -156,8 +156,12 @@ test('measure writes a reason, never a number, for each thing this run did not m
   const failed = await measured({ coverageRun: '1' });
   assert.deepEqual(failed.numbers.coverage, { status: 'not-measured', reason: 'the coverage run (`pnpm run test:coverage`) exited with status 1' });
 
-  const stopped = await measured({ coverageRun: '124' });
-  assert.deepEqual(stopped.numbers.coverage, { status: 'not-measured', reason: 'the coverage run (`pnpm run test:coverage`) did not finish inside its 15 minute bound' });
+  // 124 is `timeout` stopping the run at its bound, 137 is its kill after the grace period: both are
+  // the bound, never "exited with status".
+  for (const status of ['124', '137']) {
+    const stopped = await measured({ coverageRun: status });
+    assert.deepEqual(stopped.numbers.coverage, { status: 'not-measured', reason: 'the coverage run (`pnpm run test:coverage`) did not finish inside its 15 minute bound' }, status);
+  }
 
   const noSummary = await measured({ change: (repo) => rmSync(join(repo, 'coverage'), { recursive: true }) });
   assert.deepEqual(noSummary.numbers.coverage, { status: 'not-measured', reason: 'the coverage run left no coverage/coverage-summary.json' });
@@ -272,6 +276,18 @@ test('a page with nothing measured for it keeps its placeholder, and the log say
   assert.notEqual(result.testing, original('testing-and-quality'));
 });
 
+test('fill writes into the docs directory it is given', async () => {
+  const { repo, out } = await measured();
+  const { renameSync } = await import('node:fs');
+  mkdirSync(join(repo, 'site'));
+  renameSync(join(repo, 'docs-content'), join(repo, 'site/docs'));
+  const lines = [];
+  const code = await main(['fill', '--repo', repo, '--docs-dir', 'site/docs'], { env: { QUALITY_NUMBERS_B64: out }, out: (s) => lines.push(s) });
+  assert.equal(code, 0);
+  assert.match(lines.join(''), /^quality numbers: filled site\/docs\/testing-and-quality\.md from this run's measurements$/m);
+  assert.ok(!readFileSync(join(repo, 'site/docs/testing-and-quality.md'), 'utf8').replace(/\s+/g, ' ').includes(PLACEHOLDER));
+});
+
 test('a payload that cannot be decoded is no numbers, not a failure', async () => {
   const { repo } = copyRepo();
   const result = await filled(repo, 'not base64 json');
@@ -340,6 +356,11 @@ test('fillPage replaces only the placeholder, however it wraps, up to the next h
 
 test('a value a suite or a runner names cannot open MDX or end a table cell', () => {
   assert.equal(cell('a|b {c} <d> \\e'), 'a\\|b \\{c\\} \\<d\\> \\\\e');
+  // A line break would end a table row, or start a line MDX reads as an import.
+  assert.equal(cell('one\nimport x from "y"\r\nthree|four'), 'one import x from "y" three\\|four');
+  const multiLine = renderTesting({ ...BASE_NUMBERS, mutation: { status: 'not-measured', reason: 'first line\nimport x from "y"' } });
+  assert.ok(!multiLine.split('\n').some((line) => line.startsWith('import')), multiLine);
+  assert.ok(multiLine.includes('Not measured for this release: first line import x from "y".'), multiLine);
   const doc = JSON.parse(readFileSync(join(FIXTURES, 'bench/parse.bench.json'), 'utf8'));
   doc.suite.name = '<script>{x}</script>';
   doc.environment.cpuModel = 'CPU | {1}';
@@ -459,7 +480,8 @@ test('each release step fills the pages after the publish and just before the ca
     const pack = body.indexOf('bash -c "$PACK_DOCS_CMD"');
     assert.ok(fill !== -1 && pack !== -1 && fill < pack, `${label}: fill comes before the pack`);
     const call = body.slice(fill, pack);
-    assert.ok(call.includes('fill --repo .'), label);
+    assert.ok(call.includes('fill --repo . --docs-dir "$DOCS_DIR"'), label);
+    assert.equal(step.env.DOCS_DIR, '${{ inputs.docs-dir }}', `${label}: the caller's docs directory, through env`);
     assert.ok(call.includes(`--expect-commit ${commit}`), label);
     assert.ok(call.includes(`--expect-version ${version}`), label);
     assert.match(call, /\|\| echo "::warning title=Quality pages not filled::/, `${label}: a failed fill never fails the release`);
@@ -501,7 +523,8 @@ test('the measuring step runs the coverage run only where the package has one, b
   };
   const measureCall = (status) =>
     `node .cosyte-release-tooling/scripts/quality-numbers.mjs measure --repo . --coverage-run ${status} --benchmarks-on false --benchmarks /t/release-benchmarks --mutation /t/mutation-gate.json`;
-  const bounded = ['timeout --kill-after=60 900', 'pnpm run test:coverage'];
+  // 840 seconds, then 30 more before the kill: 14.5 minutes at most, inside the 15 the page claims.
+  const bounded = ['timeout --kill-after=30 840', 'pnpm run test:coverage'];
   const ok = run({ 'test:coverage': 'vitest run --coverage' });
   assert.deepEqual({ status: ok.status, calls: ok.calls }, { status: 0, calls: [...bounded, measureCall('0')] });
   const red = run({ 'test:coverage': 'vitest run --coverage' }, { pnpmExit: 1 });

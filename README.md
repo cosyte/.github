@@ -1890,13 +1890,14 @@ It is [`scripts/quality-numbers.mjs`](scripts/quality-numbers.mjs), in two halve
 
 - **`measure`**, the `version` job's step "Measure the numbers for the quality pages", after the four
   gates and on the same runs. It runs the caller's `test:coverage` once, where the package has that
-  script, bounded at 15 minutes by `timeout`, and reads the coverage totals it leaves in
+  script, ended inside 15 minutes by `timeout` (840 seconds, then a kill 30 seconds later), and reads the coverage totals it leaves in
   `coverage/coverage-summary.json`; the floors in `quality-floor.json`; the weekly mutation run the
   mutation gate read (the gate writes it to `MUTATION_GATE_RECORD`); and the readings the benchmarks
   gate wrote, when `run-benchmarks` is on. It renders both sections there and hands them on as the
   `quality-numbers-b64` job output, as the release notes cross the job boundary.
 - **`fill`**, in each step that cuts a GitHub release, just before the caller's `pack-docs-cmd`. It
-  writes each section into its page, and only into a section that still holds the placeholder.
+  writes each section into its page under `docs-dir` (default `docs-content`), and only into a
+  section that still holds the placeholder.
 
 What each page says:
 
