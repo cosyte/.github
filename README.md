@@ -1876,6 +1876,48 @@ made, as a red `Verify` does: re-run the run's failed jobs once the cause is gon
 - **Provenance.** Unchanged: the publish step asks npm for provenance on a public caller, and the
   `release` job holds `id-token: write`.
 
+## The quality pages' current numbers
+
+A library's docs carry two quality pages, `docs-content/testing-and-quality.md` and
+`docs-content/performance.md`, and each ends in a `## Current numbers` section that holds only a
+placeholder in the repository: a number typed on a page describes the code it was measured on, and
+every later change leaves it describing older code. `release.yml` fills both sections at release,
+from what that release's own run measured, in the checkout it packs the docs from, so the
+`docs-content.tar.gz` attached to the GitHub release carries the numbers. Nothing is committed, and
+nothing published to npm changes: the fill runs after the publish.
+
+It is [`scripts/quality-numbers.mjs`](scripts/quality-numbers.mjs), in two halves:
+
+- **`measure`**, the `version` job's step "Measure the numbers for the quality pages", after the four
+  gates and on the same runs. It runs the caller's `test:coverage` once, where the package has that
+  script, bounded at 15 minutes by `timeout`, and reads the coverage totals it leaves in
+  `coverage/coverage-summary.json`; the floors in `quality-floor.json`; the weekly mutation run the
+  mutation gate read (the gate writes it to `MUTATION_GATE_RECORD`); and the readings the benchmarks
+  gate wrote, when `run-benchmarks` is on. It renders both sections there and hands them on as the
+  `quality-numbers-b64` job output, as the release notes cross the job boundary.
+- **`fill`**, in each step that cuts a GitHub release, just before the caller's `pack-docs-cmd`. It
+  writes each section into its page, and only into a section that still holds the placeholder.
+
+What each page says:
+
+| Page | Holds | Left with its placeholder, saying why in the log, when |
+|---|---|---|
+| Testing and quality | coverage by lines, branches, functions and statements, with each floor beside it; the mutation floor and the weekly run the release read | no numbers reached the job, or they were measured at another commit or for another version |
+| Performance | each bench suite's reading: per call, throughput, p50, p95 and p99, allocations and peak heap per case, what it could not measure, and the cold import | the same, or `run-benchmarks` is off, or no bench suite ran |
+
+Every number carries the commit, the date, the run, the method and the machine it came from. A number
+this run did not measure is left out and its reason written in its place: coverage when the package
+has no `test:coverage` or the run failed, the mutation score always, since no mutation run is part of
+a release (the page gives the floor and the weekly run instead). A floor is written as a floor.
+`finalize` cuts a release in a later run than the one that published the version, measures nothing
+and carries nothing over, so its pages keep their placeholders.
+
+**Neither half can fail a release.** No step uses `continue-on-error`; instead every command that can
+fail is caught. The coverage run's exit status is recorded, not raised; a failed `measure` or `fill`
+prints a warning; a page or a `docs-content/` that is not there is named in the log and passed over.
+A caller whose own `pack-docs-cmd` fills a section still finds the placeholder on any page this left
+alone; where both fill one, this one has written it first.
+
 ## Direct publishing, and staging on request
 
 **A version is permanent the instant it is published.** npm's own policy is that registry data is

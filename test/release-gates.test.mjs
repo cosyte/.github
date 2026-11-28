@@ -111,6 +111,7 @@ test('the mutation gate reads the weekly result with the automatic token and the
     DEFAULT_BRANCH_HINT: '${{ github.event.repository.default_branch }}',
     MUTATION_WORKFLOW: '${{ inputs.mutation-workflow }}',
     MUTATION_MAX_AGE_DAYS: '${{ inputs.mutation-max-age-days }}',
+    MUTATION_GATE_RECORD: '${{ runner.temp }}/mutation-gate.json',
   });
   assert.match(step.body, /node \.cosyte-release-tooling\/scripts\/mutation-gate\.mjs --repo \. \\\n\s+--workflow "\$MUTATION_WORKFLOW" --max-age-days "\$MUTATION_MAX_AGE_DAYS"/);
   // The job already asks for `actions: read`, which is all the read needs.

@@ -1404,6 +1404,9 @@ const CONVERGED_ON_THE_SHARED_READER = [
   // Reads the version job's pre-publish gates, the SBOM steps and the new inputs through the shared
   // reader, and runs each gate's own script.
   'release-gates.test.mjs',
+  // Reads the step that measures the quality pages' numbers, the job output that carries them and
+  // the fill in each release step through the shared reader, and runs the measuring step's script.
+  'quality-numbers.test.mjs',
   'trusted-publishing.test.mjs',
   'workflow-sha.test.mjs',
 ];

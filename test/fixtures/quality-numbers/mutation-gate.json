@@ -1,0 +1,10 @@
+{
+  "verdict": "pass",
+  "workflow": "weekly-mutation.yml",
+  "message": "the latest weekly mutation run (https://github.com/example/lib/actions/runs/42) succeeded 2 day(s) ago, inside the 8 day(s) allowed",
+  "run": {
+    "url": "https://github.com/example/lib/actions/runs/42",
+    "finishedAt": "2026-11-25T04:30:00Z",
+    "conclusion": "success"
+  }
+}
