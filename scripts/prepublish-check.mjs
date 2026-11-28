@@ -4,8 +4,8 @@
 // THE TWO PRE-PUBLISH LAYERS. A GATE THAT FIRES AFTER AN IRREVERSIBLE ACT CANNOT GATE.
 //
 // `install-check.mjs` runs in `release.yml` AFTER `changeset publish`. It is a real check and it
-// catches real defects, but by the time it speaks the version is on the registry and permanent
-// (ADR 0001). It can report; it cannot prevent. That is why it shipped described as the narrow half.
+// catches real defects, but by the time it speaks the version is on the registry and permanent.
+// It can report; it cannot prevent. That is why it shipped described as the narrow half.
 //
 // These are the halves that can PREVENT, and they run in `ci.yml`, on every pull request, before
 // anything is published:
@@ -41,7 +41,7 @@
 //
 //   name=blocked    Absent for a reason outside this repo's control, and EXPECTED TO CLEAR.
 //                   `@cosyte/fhir` was the one it was built for: a persistent unexplained npm
-//                   `E403` (FHIR-NPM-NAME) until it published, and the shared default named it
+//                   `E403` until it published, and the shared default named it
 //                   until 2026-11-08. None is named by default now. This kind EXCUSES an install
 //                   failure, and it is self-clearing: the moment the package publishes, nothing
 //                   is absent, the install simply passes, and the entry is reported stale so it

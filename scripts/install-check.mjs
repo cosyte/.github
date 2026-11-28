@@ -17,9 +17,9 @@
 //                                 six more in optionalDependencies. Local paths that do not exist
 //                                 inside the published tarball. `npm install @cosyte/cli@0.0.1`
 //                                 dies ENOENT on `node_modules/@cosyte/cli/vendor/cosyte-fhir-0.0.0.tgz`.
-//                                 Both versions are permanent and stay broken forever (ADR 0001).
+//                                 Both versions are permanent and stay broken forever.
 //   @cosyte/transform 0.0.5       E404. A non-optional peer on `@cosyte/fhir`, which was not on the
-//                                 registry then (FHIR-NPM-NAME; it published later).
+//                                 registry then (it published later).
 //   @cosyte/synth 0.0.6           ERESOLVE on the same peer, and note that synth marks it OPTIONAL
 //                                 in peerDependenciesMeta. An optional peer whose PACKUMENT 404s
 //                                 still fails the tree. Optionality is not protection.
@@ -261,8 +261,8 @@ export function consumerDependencyNames(manifest) {
 
 // ONE GRAMMAR, TWO GATES, AND ONLY ONE KIND IS STRIPPED. The pre-publish layers in
 // `prepublish-check.mjs` read the SAME `expect-unpublished-deps` string, and they need to tell a
-// package that is absent because npm is refusing it (expected to clear, as `@cosyte/fhir` did,
-// FHIR-NPM-NAME) from one that is absent BY DESIGN (`@cosyte/assets`, `@cosyte/docs`, both `private: true`,
+// package that is absent because npm is refusing it (expected to clear, as `@cosyte/fhir` did)
+// from one that is absent BY DESIGN (`@cosyte/assets`, `@cosyte/docs`, both `private: true`,
 // never going to clear). So an entry may carry a `=<kind>` tag.
 //
 // ▶ ONLY `=blocked` IS STRIPPED, AND THE ASYMMETRY IS THE WHOLE POINT. Stripping every tag was
@@ -326,8 +326,9 @@ export function binTargets(manifest) {
 // Pure, and the only place a verdict is decided. Everything above gathers facts; this turns facts
 // into exactly one of `VERDICTS` below. That list is exported and asserted against `classify`'s real
 // output in the tests, rather than restated as a number in prose: this comment said "five" while the
-// function produced seven, which is the stale-count class ADR 0023 exists about. Kept free of I/O so the whole taxonomy is unit-testable without a network,
-// which is also what proves the retry and allowance logic actually runs rather than merely existing.
+// function produced seven, which is how a hand-kept count goes stale. Kept free of I/O so the whole
+// taxonomy is unit-testable without a network, which is also what proves the retry and allowance
+// logic actually runs rather than merely existing.
 //
 // @param {{
 //   specifierFindings: {field: string, name: string, spec: string}[],
@@ -689,8 +690,8 @@ export async function installIntoCleanRoom({
   // lifecycle script is a shell command with the whole environment rather than a module evaluation.
   // That variable is not impossible to remove, and the sentence used to say so: a step-level `env:`
   // entry in `release.yml` overrides the runner's value and this gate needs neither it nor its URL.
-  // Not done here, because it is a second behaviour change to the shared workflow in one slice, and
-  // it is stated so the next person can take it rather than rediscover it.
+  // Not done here, because it is a second behaviour change to the shared workflow in the same
+  // commit, and it is stated so the next person can take it rather than rediscover it.
   //
   // ▶ IT NARROWS THE WINDOW, IT DOES NOT CLOSE IT. The flag governs only the install;
   // `probeEntryPoints` below still executes third-party MODULE-INIT code. Measured on
@@ -1176,7 +1177,7 @@ export function renderAnnotation(result) {
   if (result.failing) {
     return (
       `::error title=Published package is not installable::${spec} is on the registry and cannot be ` +
-      `installed. ${result.reason} The publish is PERMANENT (ADR 0001): do NOT re-run this job, cut a ` +
+      `installed. ${result.reason} The publish is PERMANENT: do NOT re-run this job, cut a ` +
       `patch release with a corrected manifest.`
     );
   }
@@ -1230,7 +1231,7 @@ export function renderSummary(result) {
       "",
       result.reason,
       "",
-      `**Do not re-run this job.** The publish is permanent (ADR 0001) and a re-run cannot undo or`,
+      `**Do not re-run this job.** The publish is permanent and a re-run cannot undo or`,
       `replace it. The remedy is a patch release carrying a corrected manifest.`,
       "",
       "Reproduce it exactly:",

@@ -17,11 +17,22 @@ so the next change to this file moves those lines under a heading with that name
 
 ## Unreleased
 
+- Comments, and two message strings in `scripts/install-check.mjs`: no count or list of the
+  repositories that call these workflows, and no internal reference such as a decision record
+  number. `publish-reference.yml`, `release.yml` and `drift-check.yml` change in comment lines
+  only. The install gate's error annotation and job summary still say the publish is permanent and
+  must not be re-run, without the record number. No step, input, default, job id, output, secret or
+  permission changed. Act on: nothing.
+
+## workflows-2026-11-28-a7d6ffa68367
+
+2026-11-28. Act on: nothing, against `workflows-2026-11-28-0e2604222225`.
+
 - `release.yml`: comments only. The comment on `createGithubReleases: false` no longer says that
   every caller sets `"changelog": false` and keeps `CHANGELOG.md` by hand; it says the release that
   input would cut takes its body from the caller's `CHANGELOG.md` rather than from the derived
-  release notes. No step, input, default, job id, output, secret or permission changed. Act on:
-  nothing.
+  release notes. No step, input, default, job id, output, secret or permission changed (#130). Act
+  on: nothing.
 
 ## workflows-2026-11-28-0e2604222225
 

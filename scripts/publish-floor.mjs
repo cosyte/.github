@@ -37,7 +37,7 @@
 // ---------------------------------------------------------------------------
 //
 // The obvious implementation asserts `npm --version >= 11.15.0` and stops. It is WRONG, and the
-// roadmap phase that asked for this work carried the wrong reasoning in its own evidence prose: it
+// request that asked for this work carried the wrong reasoning in its own evidence prose: it
 // argued from the call chain `changeset publish` -> `pnpm publish` -> `npm publish`, concluded that
 // the npm bundled with Node decides which capabilities are reachable, and therefore that staging was
 // unreachable on this path. That chain does not exist any more.
@@ -271,7 +271,7 @@ export function parsePackageManagerField(value) {
  * precedence from memory, this reads both signals and refuses whenever they do not point at the same
  * tool, or point at one this pipeline has no staging story for. A resolution rule that quietly
  * prefers one signal is exactly the kind of "reasoning about a call chain from memory" that produced
- * the roadmap's wrong evidence in the first place.
+ * that wrong evidence in the first place.
  *
  * @param {{packageManager?: unknown, lockfiles?: string[]}} facts
  * @returns {{tool: 'pnpm' | 'npm', pinned: string | null, from: string} | {tool: null, detail: string}}

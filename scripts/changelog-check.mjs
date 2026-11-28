@@ -16,7 +16,7 @@
 // `success`. `format:check` reads a file that is valid markdown and says nothing. `release-notes.mjs`
 // composes the GitHub release body from `.changeset/*.md` and never opens `CHANGELOG.md`, so it says
 // nothing either. Every gate this pipeline has passes, and the artifact is defective. A published
-// version is permanent (ADR 0001), so there is no correcting it afterwards.
+// version is permanent, so there is no correcting it afterwards.
 //
 // THIS GATE ASSERTS THE ONE FACT NONE OF THEM ASSERT: the changelog about to be packed carries a
 // section for the version about to be published.
