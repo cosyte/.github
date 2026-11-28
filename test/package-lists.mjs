@@ -10,14 +10,22 @@
 //
 //   <!-- catalog:roster:start ... -->  ...  <!-- catalog:roster:end -->
 //   <!-- catalog:table:start ... -->   ...  <!-- catalog:table:end -->
+//   <!-- catalog:lines:start ... -->   ...  <!-- catalog:lines:end -->
 //
 // A roster lists the libraries for each standard, then the libraries built on them, each list whole
 // and in the catalog's order, with the serial comma: as package names in code spans (`@cosyte/hl7`)
 // or as the names readers know them by (HL7 v2 for a standard, the bare name for a library built on
 // them). A list opens after `(` or `:` and closes before `)`, `;` or `.`, so a name added or left
 // over at either end is a finding. A roster also states the three counts and links Pathways to its
-// repository, with its status. A table has one row per library, in the catalog's order, naming the
-// package in its first cell and linking the catalog's npm, docs and repository addresses.
+// repository, with its status and its release line. A table has one row per library, in the
+// catalog's order, naming the package in its first cell and linking the catalog's npm, docs and
+// repository addresses.
+//
+// RELEASE LINES. A roster, and a `catalog:lines` list, state each library's release line as the
+// catalog gives it: "the 0.1 line" for the line most libraries are on, and for every other line the
+// libraries on it, whole and in the catalog's order, then "on the <line> line" ("transform and deid
+// on the 0.2 line"). Each also names Pathways' line ("the 0.0 line"). Anywhere in the three files,
+// "<x.y> line" must be a line the catalog has, so a line no package is on any more is a finding.
 //
 // Every count of the libraries anywhere in the three files ("14 libraries", "8 standards", "6 built
 // on them", "All 14") must be the catalog's as well, so a count outside a list cannot go stale.
@@ -49,13 +57,16 @@ export const CATALOG_PACKAGE = '@cosyte/script-utils@latest';
 
 /** The documents that list the libraries, and the lists each must carry. */
 export const DOCUMENTS = Object.freeze({
-  'SECURITY.md': Object.freeze(['roster']),
+  'SECURITY.md': Object.freeze(['roster', 'lines']),
   'CONTRIBUTING.md': Object.freeze(['roster']),
   'profile/README.md': Object.freeze(['roster', 'table']),
 });
 
 /** The kinds of list a marker can open. */
-export const KINDS = Object.freeze(['roster', 'table']);
+export const KINDS = Object.freeze(['roster', 'table', 'lines']);
+
+/** A release line as the catalog writes one: major and minor, `0.1`. */
+const LINE = /^\d+\.\d+$/;
 
 /** Raised when the check cannot run, which is exit 2, never a finding. */
 export class CheckError extends Error {}
@@ -77,10 +88,13 @@ export function readCatalog(catalog) {
     throw new CheckError('the catalog lists no libraries.');
   }
   for (const library of libraries) {
-    for (const field of ['name', 'slug', 'tier', 'npm', 'docs', 'repository']) {
+    for (const field of ['name', 'slug', 'tier', 'npm', 'docs', 'repository', 'line']) {
       if (typeof library?.[field] !== 'string' || library[field] === '') {
         throw new CheckError(`a library in the catalog has no ${field}: ${JSON.stringify(library)}.`);
       }
+    }
+    if (!LINE.test(library.line)) {
+      throw new CheckError(`${library.name} is on the line ${JSON.stringify(library.line)}, which is not major.minor.`);
     }
     if (library.tier !== 'standard' && library.tier !== 'built-on') {
       const tier = JSON.stringify(library.tier);
@@ -90,10 +104,13 @@ export function readCatalog(catalog) {
       throw new CheckError(`${library.name} is a standard's library and names no standard.`);
     }
   }
-  for (const field of ['name', 'displayName', 'status', 'repository']) {
+  for (const field of ['name', 'displayName', 'status', 'repository', 'line']) {
     if (typeof engine?.[field] !== 'string' || engine[field] === '') {
       throw new CheckError(`the catalog's engine has no ${field}.`);
     }
+  }
+  if (!LINE.test(engine.line)) {
+    throw new CheckError(`the catalog's engine is on the line ${JSON.stringify(engine.line)}, which is not major.minor.`);
   }
   return {
     libraries,
@@ -246,6 +263,78 @@ const ALL_COUNT = Object.freeze({
   expected: (catalog) => catalog.libraries.length,
 });
 
+/**
+ * The catalog's release lines, each with its libraries in the catalog's order, the line most
+ * libraries are on first (the earlier line on a tie).
+ *
+ * @returns {{ line: string, libraries: any[] }[]}
+ */
+export function releaseLines(catalog) {
+  const groups = [];
+  for (const library of catalog.libraries) {
+    const group = groups.find((each) => each.line === library.line);
+    if (group === undefined) groups.push({ line: library.line, libraries: [library] });
+    else group.libraries.push(library);
+  }
+  const [main] = [...groups].sort((a, b) => b.libraries.length - a.libraries.length);
+  return [main, ...groups.filter((group) => group !== main)];
+}
+
+/** Whether `phrase` appears in `flat` after `(`, `:` or `,`, or at the start, never mid-list. */
+function statedAfterABreak(flat, phrase) {
+  for (let at = flat.indexOf(phrase); at !== -1; at = flat.indexOf(phrase, at + 1)) {
+    const before = flat.slice(0, at).trimEnd();
+    if (before === '' || ['(', ':', ','].includes(before.slice(-1))) return true;
+  }
+  return false;
+}
+
+/**
+ * The findings for the release lines a list states: every library's, and Pathways'.
+ *
+ * @param {string} where `the roster` or `the lines list`, for the message.
+ */
+export function checkReleaseLines(path, region, catalog, where) {
+  const findings = [];
+  const flat = region.lines.join('\n').replace(/\s+/g, ' ');
+  const [main, ...others] = releaseLines(catalog);
+  if (!flat.includes(`the ${main.line} line`)) {
+    const message = `${where} does not give the release line most libraries are on, "the ${main.line} line".`;
+    findings.push(finding(path, region.line, message));
+  }
+  for (const { line, libraries } of others) {
+    const asPackages = serialList(libraries.map((library) => `\`${library.name}\``));
+    const asNames = serialList(libraries.map((library) => library.slug));
+    const stated = [asPackages, asNames].some((list) =>
+      [`${list} on the ${line} line`, `${list} are on the ${line} line`].some((phrase) => statedAfterABreak(flat, phrase)),
+    );
+    if (!stated) {
+      const message =
+        `${where} does not say which libraries are on the ${line} line, whole and in the catalog's order: ` +
+        `"${asNames} on the ${line} line".`;
+      findings.push(finding(path, region.line, message));
+    }
+  }
+  const { displayName, line } = catalog.engine;
+  if (!flat.includes(`the ${line} line`)) {
+    findings.push(finding(path, region.line, `${where} does not give the release line of ${displayName}, "the ${line} line".`));
+  }
+  return findings;
+}
+
+/** The findings for every `<x.y> line` in a document that no package in the catalog is on. */
+export function checkLineMentions(path, text, catalog) {
+  const known = new Set([...catalog.libraries.map((library) => library.line), catalog.engine.line]);
+  const findings = [];
+  for (const match of text.matchAll(/\b(\d+\.\d+)\s+line\b/g)) {
+    if (known.has(match[1])) continue;
+    const line = text.slice(0, match.index).split('\n').length;
+    const message = `"${match[0].replace(/\s+/g, ' ')}" is no package's release line; the catalog's are ${[...known].join(', ')}.`;
+    findings.push(finding(path, line, message));
+  }
+  return findings;
+}
+
 /** The findings for one roster. */
 export function checkRoster(path, region, catalog) {
   const findings = [];
@@ -276,6 +365,7 @@ export function checkRoster(path, region, catalog) {
   if (!flat.includes(status)) {
     findings.push(finding(path, region.line, `the roster does not give the status of ${displayName}, "${status}".`));
   }
+  findings.push(...checkReleaseLines(path, region, catalog, 'the roster'));
   return findings;
 }
 
@@ -365,7 +455,7 @@ export function checkCounts(path, text, catalog) {
 }
 
 /**
- * The findings for one document: its lists, then its counts.
+ * The findings for one document: its lists, then its counts, then its release lines.
  *
  * @param {string} path The document's path from the repository root.
  * @param {string} text The document.
@@ -382,9 +472,12 @@ export function checkDocument(path, text, kinds, catalog) {
     }
   }
   for (const region of regions) {
-    findings.push(...(region.kind === 'roster' ? checkRoster : checkTable)(path, region, catalog));
+    if (region.kind === 'roster') findings.push(...checkRoster(path, region, catalog));
+    else if (region.kind === 'table') findings.push(...checkTable(path, region, catalog));
+    else findings.push(...checkReleaseLines(path, region, catalog, 'the lines list'));
   }
   findings.push(...checkCounts(path, text, catalog));
+  findings.push(...checkLineMentions(path, text, catalog));
   return findings;
 }
 
