@@ -15,6 +15,10 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # A version update waits one day after the release it proposes, so a release that is pulled or
+    # replaced within a day is never proposed here.
+    cooldown:
+      default-days: 1
     commit-message:
       prefix: chore
       include: scope

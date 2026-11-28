@@ -29,10 +29,27 @@ Run these from the repository root, in this order, before you push. CI runs the 
 The em dash gate also reads the pull request title, body, and commit messages: pipe each through
 `node scripts/check-no-emdash.mjs --stdin <label>` before you open one.
 
-## Data
+## Rules
 
-This repository is public, and a merge is live at once. Synthetic data only: real patient data
-never enters a file, a fixture, a log, or an issue. Name no private repository and no person.
+- This repository is public, and a merge is live at once. Synthetic data only: real patient data
+  never enters a file, a fixture, a log, or an issue. Name no private repository and no person, and
+  write no internal tracking id in a file, a comment, a branch, or pull request text.
+- A change to a reusable workflow in `.github/workflows/` or to anything under `scripts/` adds its
+  lines under "Unreleased" in `CHANGELOG.md`, saying what changed for a caller and what a caller
+  must act on. The next change to that file moves them under the `workflows-*` reference the merge
+  published.
+- A job id in a reusable workflow is a check context in every caller's ruleset. Renaming a job, or
+  adding a required input, a secret, or a permission, is a change every caller must act on: say so
+  under "Act on".
+- No file states which checks are required. Read them from the ruleset:
+  `gh api repos/cosyte/.github/rules/branches/main`.
+- Explanation of how something works goes in `README.md`, which is this repository's
+  documentation; there is no `docs-content/` folder here.
 
 `CLAUDE.md` holds the rules that bind changes here and the failure behind each.
-[CONTRIBUTING.md](CONTRIBUTING.md) is the organization's contributing guide.
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) is the organization's contributing guide. Title a pull request
+`type(scope): description` in Conventional Commits form, with a lower-case scope, and give its body
+the headings of the pull request template: What, Why, Proof, and Choices.

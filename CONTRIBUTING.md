@@ -109,13 +109,8 @@ here publish nothing to npm and have deliberately never kept a changelog, and ad
 one is a change in its own right, not part of your fix. This is the arm to take when
 you cannot find `.changeset/config.json`.
 
-**`.changeset/config.json` with `"changelog": false`: the changelog is written by
-hand, and a changeset is needed as well.** Add the `## [Unreleased]` bullet *and* run
-`pnpm changeset`. The changeset drives the version bump and the public release notes;
-the `CHANGELOG.md` entry is separate and still yours to write.
-
-**`.changeset/config.json` with anything else: the Changesets generator is on, and
-your changeset summary *is* the changelog entry.** Add the changeset and leave
+**`.changeset/config.json` present: the Changesets generator is on, and your
+changeset summary *is* the changelog entry.** Add the changeset and leave
 `CHANGELOG.md` alone. The release writes it: `changeset version` inserts a
 `## <version>` section from the changesets it consumes. Hand-editing the file fights
 that, and a hand-added `## [Unreleased]` heading is worse than untidy: generated

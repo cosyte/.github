@@ -1584,9 +1584,8 @@ jobs:
           publish: ${{ steps.publish-floor.outputs.mode == 'staged' && format('node .cosyte-release-tooling/scripts/staged-publish.mjs stage --package {0}', inputs.package-name) || 'pnpm run release' }}
           # Defaults to TRUE, which cuts a SECOND GitHub release next to the one the step below
           # creates: two releases for one publish (x12 shipped 0.0.1 that way). It is also the wrong
-          # release: it carries no docs artifacts, and because every caller sets `"changelog": false`
-          # and hand-maintains CHANGELOG.md, the action finds no `## <version>` heading and dumps the
-          # WHOLE file, `## [Unreleased]` and all, into the release body. `changeset publish` still
+          # release: it carries no docs artifacts, and the action takes its body from the caller's
+          # CHANGELOG.md, not from the notes the release-notes step derives. `changeset publish` still
           # creates and pushes the `v<version>` git tag; the step below attaches the artifacts to it.
           createGithubReleases: false
         env:

@@ -1,23 +1,23 @@
-<!-- Keep it short. The "why" matters more than the "what". -->
+## What
 
-## What and why
+<!-- What this pull request changes, in terms a reader can check against the diff. Link the issue if
+there is one.
 
-<!-- What does this change, and why? Link the issue if there is one. -->
+Record the change the way this repo does. With `.changeset/config.json`, a change to the published
+package gets a changeset, whose summary becomes the changelog entry: leave `CHANGELOG.md` alone.
+With no `.changeset/` directory, add an entry under `## [Unreleased]` in `CHANGELOG.md` if the repo
+has one. "Recording your change" in the contributing guide has the detail. -->
 
-## Checklist
+## Why
 
-- [ ] The title follows Conventional Commits, such as `fix(parser): keep the escape sequence in OBX-5`.
-- [ ] The full pipeline passes locally (`pnpm typecheck && pnpm lint && pnpm test && pnpm build`).
-- [ ] Tests cover the change.
-- [ ] The change is recorded the way **this** repo records changes. Look for
-      `.changeset/config.json`; its absence is an answer too:
-  - **no `.changeset/` directory**: there is no changeset to add. Add a `## [Unreleased]` entry to
-    `CHANGELOG.md` if the repo has one; if it has neither, there is nothing to record here. Take this
-    arm when you cannot find `.changeset/config.json`.
-  - **`"changelog": false`**: add a `## [Unreleased]` entry **and** a changeset.
-  - **anything else**: the Changesets generator is on, so **your changeset summary is the changelog
-    entry**. Add the changeset and do **not** hand-edit `CHANGELOG.md`: the release writes that file,
-    and a hand-written `## [Unreleased]` section there would sit below every future release forever.
-- [ ] **No PHI anywhere in the diff**: fixtures, examples, and tests use synthetic data only.
-- [ ] Public API changes are documented (JSDoc + any affected docs content).
-- [ ] One logical change per PR.
+<!-- The problem it solves, or the reason for it. -->
+
+## Proof
+
+<!-- Each check you ran and its result, such as `pnpm test`: pass. A new or changed test is seen
+failing before the fix and passing after it: say so here. Synthetic data only, never real patient
+data, in the diff and in this text. -->
+
+## Choices
+
+<!-- Every decision nobody asked for (a name, a default, something left out), or "None." -->
