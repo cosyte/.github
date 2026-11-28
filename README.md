@@ -784,6 +784,30 @@ caller learns only by adopting: whether its own fixtures clear the scaling gate'
 `MIN_PHASE_MS` on a hosted runner, how long its own suite's comparison takes (decision 0005 measured
 about two minutes for six cases), and its own suite's false alarm rate, which is the calibration.
 
+### Budgets and the floor: no job runs `cosyte-bench gate` yet
+
+`@cosyte/bench` also judges a reading against a package's budgets (`bench/budgets.json`) and its
+floor (`bench/floor.json`) with `cosyte-bench gate`. **No job in `ci.yml`, or in any other workflow
+here, runs it**, and none will until a package has written its first budgets. Until then the
+scaling gate is the only performance check here that can fail a caller's build, and nothing fails
+one for being slower or larger than a budget, because no budget exists to fail it against.
+
+It is not wired ahead of a caller for three reasons, each of which a first caller's files settle:
+
+- **The reading must be taken in the job that judges it.** `gate` trusts a reading's own record that
+  it ran on a GitHub-hosted runner only when the same job took it, so the job runs `cosyte-bench run`
+  on the caller's build first, and how long that takes depends on the caller's suite.
+- **`gate` judges one reading at a time**, and a budget rule that matches no case in that reading
+  cannot be judged (exit 2). How a package with several suites lays out its budgets is the
+  package's choice to make, and the job follows it.
+- **A floor is compared with the base branch's floor** (`--base-floor`, or `--no-base-floor` for a
+  package's first one), so the job reads the base's `bench/floor.json` as well as the head's.
+
+When a package writes its first budgets from measured numbers, the job that runs `gate` is added
+here behind an input that is off by default, like `run-scaling-gate`, so a caller without budgets
+sees one more skipped check and nothing else. A package may write its first budgets and tighten
+them without waiting on anyone; loosening one is the owner's call.
+
 ## The docs-content gate
 
 **`check-docs-content` is OFF by default, and no caller changes behavior until it opts in by
