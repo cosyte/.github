@@ -9,7 +9,7 @@
 // protection rules produces a run that looks IDENTICAL to a genuinely gated one: same environment
 // badge on the job, same green steps, no approval prompt and no way to tell from the run that there
 // was never anything to approve. Thirteen repositories publish healthcare parsers to a public
-// registry through that one workflow, and a published version is permanent (ADR 0001).
+// registry through that one workflow, and a published version is permanent.
 //
 // This gate reads the CALLING repository's `release` environment before anything is packed and
 // refuses the run, naming the repository and the specific rule, when the gate is not really there.

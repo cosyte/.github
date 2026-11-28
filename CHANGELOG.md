@@ -17,6 +17,13 @@ so the next change to this file moves those lines under a heading with that name
 
 ## Unreleased
 
+- Comments, and two message strings in `scripts/install-check.mjs`: no count or list of the
+  repositories that call these workflows, and no internal reference such as a decision record
+  number. `publish-reference.yml`, `release.yml` and `drift-check.yml` change in comment lines
+  only. The install gate's error annotation and job summary still say the publish is permanent and
+  must not be re-run, without the record number. No step, input, default, job id, output, secret or
+  permission changed. Act on: nothing.
+
 - `release.yml`: comments only. The comments that described the `release` environment approval no
   longer say that merging the Version PR is a human decision or that the environment gate is a human
   gate: the `release` environment is approved by an approved maintainer account, and a patch release

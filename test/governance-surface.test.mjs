@@ -880,7 +880,7 @@ test('AC8: the governance document states the same limit rather than claiming co
 test('AC8: the README states the limit beside the finding', () => {
   assert.match(README_FINDING, /a repository with its own `CONTRIBUTING\.md` gets none\s*\nof this/);
   assert.match(README_FINDING, /The override is per type/);
-  assert.match(README_FINDING, /Thirteen callers is not thirteen repositories covered/);
+  assert.match(README_FINDING, /A caller of the workflows is not a repository covered/);
 });
 
 // ---------------------------------------------------------------------------

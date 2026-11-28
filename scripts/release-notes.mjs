@@ -8,11 +8,11 @@
 // are recovered from that commit's diff. That is why the release workflow checks out with
 // `fetch-depth: 0`.
 //
-// WHY BOTH TRANSLATE AND REFUSE. The rule is "a translation at the boundary, not a deletion": phase
-// and item identifiers belong in the changeset, CHANGELOG.md, the commit, and the plans, and must
-// never reach a release body. So the renderer translates, and the gate then proves the translation
-// worked and FAILS the run if anything banned survived. Stripping is never silent: every rewrite and
-// every dropped change is printed.
+// WHY BOTH TRANSLATE AND REFUSE. A phase or item identifier does not belong in a changeset or the
+// changelog, and one that reaches a changeset anyway must never reach a release body. So the
+// renderer translates, and the gate then proves the translation worked and FAILS the run if
+// anything banned survived. Stripping is never silent: every rewrite and every dropped change is
+// printed.
 //
 // THE TRANSLATOR ONLY EVER CUTS WHERE THE CUT IS SAFE, and refuses otherwise. Removing a phrase
 // from the middle of a clause leaves prose that does not parse: "no longer carries phase language,
@@ -102,7 +102,7 @@ const MAX_BODY_CHARS = 125000;
 // The longest a single change entry may be. Exceeding it is a REFUSAL, never a silent cut at the
 // nearest word boundary.
 //
-// RAISED FROM 200 TO 400 ON 2026-08-02. This is a founder call about how much a release bullet is
+// RAISED FROM 200 TO 400 ON 2026-08-02. This is a decision about how much a release bullet is
 // allowed to say, not a workaround for one failing run. What it was decided on: `@cosyte/dicom`
 // `0.0.7` was refused by the 200 cap that day AFTER its "Version Packages" PR had already merged,
 // which wedges the repo (the changeset is consumed by then, so recovery is the revert dance in
@@ -192,8 +192,7 @@ const PROJECT_PREFIXES = [
   'PUB',
   'CI',
   'REAL',
-  // Measured against operations/roadmaps/*.md and BACKLOG.md, which are where these are minted.
-  // `TERM-N` is live in terminology's roadmap and terminology calls this workflow.
+  // `TERM` is in use, and terminology calls this workflow.
   'TERM',
   'PKG',
   'WF',
@@ -1556,7 +1555,7 @@ export function inspectRelease(repo, packageName) {
   // does not cover it either, because `0.0.4` IS a real prior version.
   //
   // THE SIGNAL IS THE DIRECTION OF THE MOVE, read at the commit that introduced HEAD's version and
-  // nowhere else. Under ADR 0001 a version never moves backwards and a published version is
+  // nowhere else. A version never moves backwards and a published version is
   // permanent, so a version this repository's own history has already moved PAST is not one it is
   // releasing; it is one it has returned to. The release that follows a recovery is the FRESH Version
   // PR, which bumps back up, consumes the reworded changesets, and goes through this gate whole.
@@ -1575,10 +1574,10 @@ export function inspectRelease(repo, packageName) {
   //
   // ALTERNATIVES REJECTED, each for a reason rather than a preference:
   //
-  //   tag `v0.0.3` on the unpublished version to force `already-released` -- REJECTED BY THE FOUNDER
+  //   tag `v0.0.3` on the unpublished version to force `already-released` -- REJECTED
   //     and not implemented. The tag is this pipeline's proxy for "npm has this version". Creating one
   //     for a version npm does not have makes the proxy assert a falsehood, and trades away a
-  //     deliberately fail-closed ADR 0001 property to route around a bug in the classifier.
+  //     deliberately fail-closed property to route around a bug in the classifier.
   //     (Since 2026-11-08 the version commit is tagged BEFORE its publish, because a GitHub token
   //     cannot tag it once the default branch's workflow files move on, so the tag is no longer that
   //     proxy: npm and the GitHub release are. It still cannot be used this way. On the tagged
@@ -1594,7 +1593,7 @@ export function inspectRelease(repo, packageName) {
   //     exists to remove, rebuilt. The comparison is LOCAL to the version commit for that reason.
   //   require `consumed.length === 0` as well -- considered and deliberately widened. A downward move
   //     that DID consume changesets is not a release either, and today it derives notes and publishes
-  //     a version lower than one this repository has already carried, which ADR 0001 forbids outright.
+  //     a version lower than one this repository has already carried, which is forbidden outright.
   //     Declining is strictly safer than that. The two shapes are told apart in the `reason` instead
   //     of one of them being hidden, so the log still says which happened.
   if (compareNumericVersions(version, commit.previousVersion) === -1) {
@@ -1725,7 +1724,7 @@ function cmdPrepare(options) {
     // and before the publish step, which is the whole point of deriving the notes first.
     //
     // `version-reverted` is benign by the same argument and a third route: the version at HEAD is
-    // LOWER than one this repository has already carried, so under ADR 0001 it is not a version this
+    // LOWER than one this repository has already carried, so it is not a version this
     // pipeline may publish at all. What this run should do is let `changesets/action` open the fresh
     // "Version Packages" PR that bumps back up and consumes the reworded changesets, and that is
     // exactly what `is-release=false` allows.

@@ -1,18 +1,18 @@
 name: Publish a reference
 
-# Publishes each default-branch state of the six reusable workflows at a named reference that never
+# Publishes each default-branch state of the reusable workflows at a named reference that never
 # moves, with a note saying what a caller adopting it must act on.
 #
 # ▶ THIS WORKFLOW IS NOT A REUSABLE, AND MUST NEVER BECOME ONE. It carries `contents: write` and
 #   creates releases on THIS repository. A `workflow_call` trigger here would offer that job to
-#   thirteen callers, each running it against its own repository with its own token. It runs on a
+#   every caller, each running it against its own repository with its own token. It runs on a
 #   push to this repository's default branch and on nothing else.
 #
-# WHY THIS EXISTS. Thirteen repositories call `cosyte/.github/.github/workflows/<x>.yml@main`, so
-# every merge here changes thirteen pipelines that nobody in those repositories reviewed. A reference
-# that names one commit forever gives a caller something to move to on its own clock. This workflow
-# is only this repository's half: it offers the reference, and moving thirteen `uses:` lines is work
-# in those thirteen repositories.
+# WHY THIS EXISTS. A caller that names `cosyte/.github/.github/workflows/<x>.yml@main` takes every
+# merge here into a pipeline that nobody in its repository reviewed. A reference that names one
+# commit forever gives a caller something to move to on its own clock. This workflow is only this
+# repository's half: it offers the reference, and moving a `uses:` line is work in the caller's
+# repository.
 #
 # ▶ NO `continue-on-error` AND NO `|| true` ON ANY STEP BELOW, and the reason is the same one the
 #   em-dash gate states: a publish gate that degrades quietly is worse than no gate. Every refusal in

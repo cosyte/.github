@@ -1,8 +1,7 @@
 name: Drift check
 
 # Reusable drift check. Fails when any @cosyte/* parser repo diverges from the canonical baseline
-# encoded in config/drift-manifest.json. No repository calls it today: its one caller was a workflow
-# in the umbrella, which no longer runs any.
+# encoded in config/drift-manifest.json.
 # Caller (a repository that checks out every library as a top-level submodule):
 #   on: { push: { branches: [main] }, pull_request: { branches: [main] } }
 #   jobs:

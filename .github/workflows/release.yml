@@ -210,9 +210,9 @@ name: Release
 # check that merely confirms the renderer ran passes when the renderer returns nothing.
 #
 # The run FAILS, naming the offending line, on any of: an empty or stub body; a version bump that
-# consumed no changesets; a consumed changeset with an empty summary; an internal project identifier
-# (HL7-U, CCDA-P7, README-ORG-SWEEP); phase or slice language (Phase W, Phase 5b, "thirteenth
-# slice"); an ADR number; a U+2014 em dash; or a change no consumer of the package can observe.
+# consumed no changesets; a consumed changeset with an empty summary; an internal project
+# identifier; phase or slice language; a decision record number; a U+2014 em dash; or a change no
+# consumer of the package can observe.
 #
 # ORDERING. Every one of those refusals now sits BEFORE npm, and structurally rather than by
 # arrangement: `changesets/action` is only given a publish command when the notes gate has already
@@ -345,7 +345,7 @@ name: Release
 #   IT DEGRADES RATHER THAN BREAKING, AND THE REMEDY IS CALLER-SIDE: store `RELEASE_PR_TOKEN` as a
 #   REPOSITORY or ORGANIZATION secret rather than an environment one. It is written here and not
 #   implemented here because nothing in this file can read a caller's secret placement, and adding an
-#   input or a secret to surface it would break the contract with thirteen callers that pin `@main`.
+#   input or a secret to surface it would be a change every caller must act on.
 #   npm takes no secret at all, from either placement: the publish authenticates by OIDC.
 #   `DOCS_REPO_DISPATCH_TOKEN` is consumed in `release`, which references the environment, AND in
 #   `finalize`, which references none, so the same rule applies to it there: stored on the `release`
@@ -380,7 +380,7 @@ on:
       # reports the entry as stale so it gets deleted.
       #
       # EMPTY BY DEFAULT SINCE 2026-11-08. It defaulted to `@cosyte/fhir=blocked` while npm refused
-      # `@cosyte/fhir` with a persistent unexplained E403 (FHIR-NPM-NAME), so that
+      # `@cosyte/fhir` with a persistent unexplained E403, so that
       # `@cosyte/transform` and `@cosyte/synth`, which depend on it, did not red. It is on the
       # registry now, the entry went stale as designed, and it was deleted. `ci.yml`'s default moved
       # with it, and must keep moving with it.
@@ -603,8 +603,8 @@ jobs:
       #
       # A reusable workflow runs against the CALLER's checkout, so `scripts/` is not on disk until it
       # is fetched, and the gate is one of those scripts. `job.workflow_sha` is the commit of THIS
-      # workflow file, so the script can never drift from the YAML that calls it even though every
-      # caller pins `@main`.
+      # workflow file, so the script can never drift from the YAML that calls it, whatever
+      # reference the caller names.
       #
       # ▶ THE SPELLING IS `job.workflow_sha`, AND THE ONE THIS FILE SHIPPED WITH RESOLVED TO NOTHING.
       #   All four of these checkouts read `${{ github.job_workflow_sha }}`, which is not a property
@@ -614,7 +614,7 @@ jobs:
       #   context (`job.workflow_sha`, `job.workflow_repository`, `job.workflow_ref`,
       #   `job.workflow_file_path`). An unknown property is not an expression error, it is `''`, and
       #   an empty `ref:` is not an error for `actions/checkout` either: it resolves the provider's
-      #   DEFAULT BRANCH. So for every one of the thirteen callers, on a path that runs every day,
+      #   DEFAULT BRANCH. So for every caller, on a path that runs every day,
       #   the gate scripts came from whatever `main` held mid-run while the sentence above claimed
       #   otherwise, and nothing anywhere was red. The same expression in the raw-URL delivery in
       #   `ci.yml` was fatal instead of silent, which is the only reason it was ever found.
@@ -734,7 +734,7 @@ jobs:
       # the caller checkout between the two deleted it, because `actions/checkout` clears a workspace
       # root that is not already the repository it is about to clone. Same repository, same
       # `job.workflow_sha`, so every script this job runs comes from one commit of this file's own
-      # tree and cannot drift from the YAML that calls it, even though every caller pins `@main`.
+      # tree and cannot drift from the YAML that calls it, whatever reference the caller names.
       # The ref is announced first here too: the two checkouts in this job must be provably the same
       # commit, and a log that names it once cannot show that.
       - name: Say which commit the release tooling comes from
@@ -987,7 +987,7 @@ jobs:
       # merges, and this workflow publishes a tarball whose own `CHANGELOG.md` does not mention the
       # version inside it. Nothing above notices: `format:check` reads valid markdown, and
       # `release-notes.mjs` composes the release body from `.changeset/*.md` and never opens the
-      # changelog. The run reports success. A published version is permanent (ADR 0001).
+      # changelog. The run reports success. A published version is permanent.
       #
       # IT RUNS IN THE UN-GATED JOB, WHICH IS WHAT MAKES IT A GATE RATHER THAN A REPORT: at this point
       # npm is untouched, the publish job has not been asked for, and the cost of being wrong is a
@@ -998,11 +998,7 @@ jobs:
       # IT IS A NO-OP FOR A CALLER THAT HAND-MAINTAINS ITS CHANGELOG, decided from that caller's own
       # `.changeset/config.json` rather than from a list of repo names kept here. Repos move onto the
       # generator one at a time and a list would be stale in the direction that matters: a repo that
-      # has just turned it on is exactly the repo this gate should now cover. Census on 2026-08-06,
-      # over all thirteen callers: seven have the generator on, six off, and NONE goes red, because
-      # twelve are already tagged (the gate is skipped on `is-release != 'true'`) and the thirteenth,
-      # `fhir`, has the generator off and reports `not-applicable`. That is a dated measurement, not
-      # a standing guarantee.
+      # has just turned it on is exactly the repo this gate should now cover.
       - name: The changelog must carry a section for the version being released
         if: ${{ steps.notes.outputs.is-release == 'true' }}
         env:
@@ -1319,7 +1315,7 @@ jobs:
       # The tooling arrives first here as well, and for the same reason: a reusable workflow runs
       # against the CALLER's checkout, so `scripts/` is not on disk until it is fetched.
       # `job.workflow_sha` is the commit of THIS workflow file, so every script this job runs comes
-      # from one commit of this file's own tree even though every caller pins `@main`. This is the
+      # from one commit of this file's own tree, whatever reference the caller names. This is the
       # credentialed half of the pipeline, so which commit the gate scripts came from is the fact
       # that decides what stood between a merge and npm: the step below says it before the checkout
       # rather than leaving it to be inferred from a green run. The version job's header owns the
@@ -1457,9 +1453,8 @@ jobs:
       #   implemented natively and does not delegate to the npm CLI, so on a pnpm-11 caller the npm
       #   bundled with Node governs nothing and `pnpm stage` (added in pnpm v11.3.0) is the
       #   capability in play. On a pnpm-10 caller the delegation is real and npm's own floor binds.
-      #   The `packageManager` versions measured across the callers are pnpm 10.0.0, 10.34.5 and
-      #   11.17.0, so BOTH arms exist in this org today. `publish-floor.mjs` reads the caller's tree
-      #   and the caller's binaries at runtime; no number in this file decides it.
+      #   A caller may be on either major, so BOTH arms are handled. `publish-floor.mjs` reads the
+      #   caller's tree and the caller's binaries at runtime; no number in this file decides it.
       #
       #   IS THIS PACKAGE STAGEABLE AT ALL. npm is explicit that a package "already exists on the npm
       #   registry - you cannot stage a brand-new package", so a first publish is a one-way door and
@@ -1831,14 +1826,14 @@ jobs:
       # The preferred design, a sticky issue, is UNAVAILABLE: it needs `issues: write`, a called
       # workflow's token can only be equal to or more restrictive than the caller's, and no caller
       # grants it. Requesting more than a caller grants is an escalation and GitHub rejects the whole
-      # workflow at startup, for all thirteen callers at once. So the menu is {warn, fail}, and a
+      # workflow at startup, for every caller at once. So the menu is {warn, fail}, and a
       # warning on a green run notifies nobody.
       #
       # THAT MECHANISM IS EXACTLY WHY `actions: read` IN THE VERSION AND RELEASE JOBS HAS A CALLER-SIDE
       # PRECONDITION, and it is the one permission that is now expected in a caller's `permissions:`
       # block alongside contents/id-token/pull-requests. The difference is that a reviewer decided to
-      # pay for it: `actions: read` is a READ that proves the reviewer gate on this publish, and the
-      # thirteen grants are a one-line change each. `issues: write` is a write, buys a notifier, and
+      # pay for it: `actions: read` is a READ that proves the reviewer gate on this publish, and
+      # each caller's grant is a one-line change. `issues: write` is a write, buys a notifier, and
       # nobody has made that call. Read "THE CALLER-SIDE PRECONDITION" at the top before adding a
       # third.
       #

@@ -116,19 +116,19 @@ it, and what each gate refuses. The API reference and guides for every `@cosyte/
 
 ## Reusable workflows
 
-| Workflow | Purpose | Used by |
-|---|---|---|
-| [`ci.yml`](.github/workflows/ci.yml) | typecheck · lint(`--max-warnings=0`) · format:check · [PHI scan] · [docs-content] · test · coverage (gating) · build · `attw` · dual ESM/CJS smoke · actionlint · **the two pre-publish layers** · [the test suite under Bun] · [under Deno] · [the coverage ratchet] · [mutation of a pull request's changed files], on every system the caller lists ([Every system and runtime](#every-system-and-runtime), [The testing standard's jobs](#the-testing-standards-jobs)). Everything before those reads the working tree, where the monorepo's own resolution is in scope; the pre-publish layers ask the consumer's question **before** anything is published, which is the only place it can be prevented | every parser |
-| [`release.yml`](.github/workflows/release.yml) | **three jobs.** `version` (no environment): **the release environment gate** → derive the release notes → **tag the version commit, before anything is published** → verify → open or refresh the "Version Packages" PR, with **no publish command and no npm credential**. `release` (`environment: release`, `needs: version`, runs only on a version commit): **the publish-path floor gate** → npm publish **through npm trusted publishing (OIDC), with no npm token**, and with provenance, **directly by default**, or **staged** for a maintainer to promote when the caller sets `publish-mode: staged` and the package already exists → docs artifacts → GitHub release **with derived notes** → `repository_dispatch` to `cosyte/docs` → **post-publish install gate**. On the staged arm the release and the dispatch wait, in the same run, for a maintainer to promote the version (`promotion-window-minutes`, default 120). `finalize` (no environment, `contents: write` only): on a later run, the GitHub release and the dispatch for a version published without its release (a staged version **promoted after its own run stopped waiting**, or a direct publish whose release step never finished), at the tag on the commit that released it, with no npm credential. **Each package's trusted-publisher entry on npmjs.com names the package's own repository and `release.yml`, the caller, never `cosyte/.github`**, because npm validates the calling workflow ([How a release authenticates to npm](#how-a-release-authenticates-to-npm)). **The pre-publish gates** run in `version`, before anything can publish: the latest weekly mutation result (read, never re-run), and, once a caller turns them on, its benchmarks with the scaling gate, the package checks on the packed tarball, and its docs samples against the installed tarball; each GitHub release also carries a CycloneDX SBOM ([The release gates](#the-release-gates)). The environment gate runs first in the **un-gated** job, so it runs on every path, and refuses the run before any caller tree is checked out unless the caller's `release` environment really carries a required reviewer and a default-branch-only deployment policy. **One approval per release, on the half that cannot be undone**, rather than one per merge. The floor gate then reads which arm the caller asked for and resolves which tool will perform *this* caller's publish, refusing before anything is packed in the job that publishes if that tool cannot be identified or cannot make the OIDC exchange, and printing the tool and its version; on the staged arm it also refuses if that tool is below staging's floor or if the registry will not say whether the package exists. By default a release is **live when its run ends**, with nobody asked to promote it. With `publish-mode: staged`, a version of an existing package is **staged rather than published**, so a maintainer inspects the exact tarball and approves it with 2FA before any consumer can resolve it; an unapproved stage leaves the live registry unchanged. On failure, uploads the redacted npm debug log as a run artifact. The docs dispatch **warns rather than failing the run**, because it happens after the publish is permanent and the artifact itself is fine. The install gate is the one post-publish check that **can** fail the run, because a positive finding means the artifact is not fine | every published parser |
-| [`nightly-fuzz.yml`](.github/workflows/nightly-fuzz.yml) | run the fuzz target; malformed bytes must never crash/hang/OOM | byte parsers (`dicom`, `mllp`) |
-| [`nightly-properties.yml`](.github/workflows/nightly-properties.yml) | **one job**, `properties`: the caller's test suite with `COSYTE_PROPERTY_RUNS=10000`, and the replay seed of every property that fails kept in the job summary and the `property-run` artifact ([The testing standard's jobs](#the-testing-standards-jobs)) | no repository calls it yet |
-| [`weekly-mutation.yml`](.github/workflows/weekly-mutation.yml) | **two jobs.** `shard`: the full mutation run, **split across `shard-count` parallel jobs** (default 8), each restoring and saving its share's StrykerJS incremental results through the Actions cache, so a later run retests only what changed. `mutation`: the shards merged into one report per package, then each package's mutation score against its floor in `quality-floor.json`, in the job summary. A score below its floor, or a shard that failed, is red. It never commits; raising a floor is a pull request ([The sharded weekly run](#the-sharded-weekly-run)) | no repository calls it yet |
-| [`drift-check.yml`](.github/workflows/drift-check.yml) | fail when a repo diverges from `config/drift-manifest.json` | no repository calls it today |
-| [`gate-no-emdash.yml`](.github/workflows/gate-no-emdash.yml) | **two jobs.** `tracked-files` runs the caller's em-dash scan over what is committed; `messages` collects the pull request title, the body and every commit message in `base..head` into one file and feeds it to the caller's scanner on stdin. It carries **no pattern, no allow-list and no verdict of its own**: it prepares the tree, runs the command the caller names, and the command's exit status is the job. `tracked-files` is the requirable half. `messages` **must never be a required context**, because Dependabot composes a body out of upstream release notes | any repo whose em-dash gate is a thin caller |
-| [`gate-no-internal-refs.yml`](.github/workflows/gate-no-internal-refs.yml) | **one job**, `public-surface`, running the caller's public-surface scan over the tree. Same boundary: no pattern, no allow-list, no verdict, exit status decides. It deliberately does **not** scan the text a contributor writes around a change, because an internal identifier belongs in a description of the work | any repo whose public-surface gate is a thin caller |
-| [`gate-no-emdash-install.yml`](.github/workflows/gate-no-emdash-install.yml) | `gate-no-emdash.yml` with one step added to each job: the caller's dependencies, installed from the caller's committed lockfile, before the scan runs. Same `tracked-files` and `messages` job ids, same two inputs, same defaults, so the check-run contexts and the ruleset entries naming them do not move | a repo whose em-dash scanner resolves an installed package. **No caller is measured needing it yet**, and nothing here moves one onto it |
-| [`gate-no-internal-refs-install.yml`](.github/workflows/gate-no-internal-refs-install.yml) | `gate-no-internal-refs.yml` with the same one step added: install from the committed lockfile, then scan. Same `public-surface` job id, same input, same default | `hl7`, whose public-surface scan resolves `@cosyte/script-utils` and fails closed without an install |
-| [`pr-title.yml`](.github/workflows/pr-title.yml) | **one job**, `conventional-commits`: the pull request title must follow Conventional Commits, `<type>(<scope>)!: <description>` with the scope required and `!` optional. Unlike the gates above, **the rule lives here**, because a title rule is the same in every repository; it takes no input, checks nothing out and runs no action. See [The pull request title check](#the-pull-request-title-check) | this repository, through `self-pr-title.yml`; callers adopt it from a published reference |
+| Workflow | Purpose |
+|---|---|
+| [`ci.yml`](.github/workflows/ci.yml) | typecheck · lint(`--max-warnings=0`) · format:check · [PHI scan] · [docs-content] · test · coverage (gating) · build · `attw` · dual ESM/CJS smoke · actionlint · **the two pre-publish layers** · [the test suite under Bun] · [under Deno] · [the coverage ratchet] · [mutation of a pull request's changed files], on every system the caller lists ([Every system and runtime](#every-system-and-runtime), [The testing standard's jobs](#the-testing-standards-jobs)). Everything before those reads the working tree, where the monorepo's own resolution is in scope; the pre-publish layers ask the consumer's question **before** anything is published, which is the only place it can be prevented |
+| [`release.yml`](.github/workflows/release.yml) | **three jobs.** `version` (no environment): **the release environment gate** → derive the release notes → **tag the version commit, before anything is published** → verify → open or refresh the "Version Packages" PR, with **no publish command and no npm credential**. `release` (`environment: release`, `needs: version`, runs only on a version commit): **the publish-path floor gate** → npm publish **through npm trusted publishing (OIDC), with no npm token**, and with provenance, **directly by default**, or **staged** for a maintainer to promote when the caller sets `publish-mode: staged` and the package already exists → docs artifacts → GitHub release **with derived notes** → `repository_dispatch` to `cosyte/docs` → **post-publish install gate**. On the staged arm the release and the dispatch wait, in the same run, for a maintainer to promote the version (`promotion-window-minutes`, default 120). `finalize` (no environment, `contents: write` only): on a later run, the GitHub release and the dispatch for a version published without its release (a staged version **promoted after its own run stopped waiting**, or a direct publish whose release step never finished), at the tag on the commit that released it, with no npm credential. **Each package's trusted-publisher entry on npmjs.com names the package's own repository and `release.yml`, the caller, never `cosyte/.github`**, because npm validates the calling workflow ([How a release authenticates to npm](#how-a-release-authenticates-to-npm)). **The pre-publish gates** run in `version`, before anything can publish: the latest weekly mutation result (read, never re-run), and, once a caller turns them on, its benchmarks with the scaling gate, the package checks on the packed tarball, and its docs samples against the installed tarball; each GitHub release also carries a CycloneDX SBOM ([The release gates](#the-release-gates)). The environment gate runs first in the **un-gated** job, so it runs on every path, and refuses the run before any caller tree is checked out unless the caller's `release` environment really carries a required reviewer and a default-branch-only deployment policy. **One approval per release, on the half that cannot be undone**, rather than one per merge. The floor gate then reads which arm the caller asked for and resolves which tool will perform *this* caller's publish, refusing before anything is packed in the job that publishes if that tool cannot be identified or cannot make the OIDC exchange, and printing the tool and its version; on the staged arm it also refuses if that tool is below staging's floor or if the registry will not say whether the package exists. By default a release is **live when its run ends**, with nobody asked to promote it. With `publish-mode: staged`, a version of an existing package is **staged rather than published**, so a maintainer inspects the exact tarball and approves it with 2FA before any consumer can resolve it; an unapproved stage leaves the live registry unchanged. On failure, uploads the redacted npm debug log as a run artifact. The docs dispatch **warns rather than failing the run**, because it happens after the publish is permanent and the artifact itself is fine. The install gate is the one post-publish check that **can** fail the run, because a positive finding means the artifact is not fine |
+| [`nightly-fuzz.yml`](.github/workflows/nightly-fuzz.yml) | run the fuzz target; malformed bytes must never crash/hang/OOM |
+| [`nightly-properties.yml`](.github/workflows/nightly-properties.yml) | **one job**, `properties`: the caller's test suite with `COSYTE_PROPERTY_RUNS=10000`, and the replay seed of every property that fails kept in the job summary and the `property-run` artifact ([The testing standard's jobs](#the-testing-standards-jobs)) |
+| [`weekly-mutation.yml`](.github/workflows/weekly-mutation.yml) | **two jobs.** `shard`: the full mutation run, **split across `shard-count` parallel jobs** (default 8), each restoring and saving its share's StrykerJS incremental results through the Actions cache, so a later run retests only what changed. `mutation`: the shards merged into one report per package, then each package's mutation score against its floor in `quality-floor.json`, in the job summary. A score below its floor, or a shard that failed, is red. It never commits; raising a floor is a pull request ([The sharded weekly run](#the-sharded-weekly-run)) |
+| [`drift-check.yml`](.github/workflows/drift-check.yml) | fail when a repo diverges from `config/drift-manifest.json` |
+| [`gate-no-emdash.yml`](.github/workflows/gate-no-emdash.yml) | **two jobs.** `tracked-files` runs the caller's em-dash scan over what is committed; `messages` collects the pull request title, the body and every commit message in `base..head` into one file and feeds it to the caller's scanner on stdin. It carries **no pattern, no allow-list and no verdict of its own**: it prepares the tree, runs the command the caller names, and the command's exit status is the job. `tracked-files` is the requirable half. `messages` **must never be a required context**, because Dependabot composes a body out of upstream release notes |
+| [`gate-no-internal-refs.yml`](.github/workflows/gate-no-internal-refs.yml) | **one job**, `public-surface`, running the caller's public-surface scan over the tree. Same boundary: no pattern, no allow-list, no verdict, exit status decides. It deliberately does **not** scan the text a contributor writes around a change, because an internal identifier belongs in a description of the work |
+| [`gate-no-emdash-install.yml`](.github/workflows/gate-no-emdash-install.yml) | `gate-no-emdash.yml` with one step added to each job: the caller's dependencies, installed from the caller's committed lockfile, before the scan runs. Same `tracked-files` and `messages` job ids, same two inputs, same defaults, so the check-run contexts and the ruleset entries naming them do not move |
+| [`gate-no-internal-refs-install.yml`](.github/workflows/gate-no-internal-refs-install.yml) | `gate-no-internal-refs.yml` with the same one step added: install from the committed lockfile, then scan. Same `public-surface` job id, same input, same default |
+| [`pr-title.yml`](.github/workflows/pr-title.yml) | **one job**, `conventional-commits`: the pull request title must follow Conventional Commits, `<type>(<scope>)!: <description>` with the scope required and `!` optional. Unlike the gates above, **the rule lives here**, because a title rule is the same in every repository; it takes no input, checks nothing out and runs no action. See [The pull request title check](#the-pull-request-title-check) |
 
 ## Calling them
 
@@ -331,11 +331,11 @@ that matters.
 
 ## The published reference, and what `@main` costs a caller
 
-Thirteen repositories call these workflows, and until each one moves its own `uses:` line, every push
-to `main` here changes thirteen pipelines that nobody in those repositories reviewed. This repository
-cannot move them: GitHub's "Require actions to be pinned to a full-length commit SHA" policy says in
-the same breath that "Reusable workflows can still be referenced by tag", so the one switch that
-would force it exempts exactly what this repository publishes. What this repository can do is offer
+A caller that names `@main` takes every push to `main` here into a pipeline that nobody in its
+repository reviewed, until it moves its own `uses:` line. This repository cannot move a caller:
+GitHub's "Require actions to be pinned to a full-length commit SHA" policy says in the same breath
+that "Reusable workflows can still be referenced by tag", so the one switch that would force it
+exempts exactly what this repository publishes. What this repository can do is offer
 something to move to, and that is what
 [`.github/workflows/publish-reference.yml`](.github/workflows/publish-reference.yml) and
 [`scripts/reference-publish.mjs`](scripts/reference-publish.mjs) do, proved by
@@ -355,7 +355,7 @@ any change to the set of `secrets`, any change to the permissions the caller mus
 workflow level or on any job), or any job added, removed or renamed, because a job id is the
 check-run context a caller's ruleset may require. Everything else is reported in a second list and
 demanded of nobody: an input added **with** a default breaks no caller, which is how
-`check-docs-content` reached thirteen repositories without touching one of them.
+`check-docs-content` reached every caller without touching one of them.
 
 **What moves the reference is wider than what the note demands.** The state a caller resolves is the
 reusable workflow files (`REUSABLE_WORKFLOWS` in `scripts/reference-publish.mjs`) **plus everything
@@ -374,9 +374,10 @@ and every refusal below is a red run on this repository that publishes nothing:
   commit. Someone decides by hand what that existing reference is.
 - **An interface it cannot read.** Node ships no YAML parser and this repository has no
   `package.json` to add one to, so `reference-publish.mjs` carries a narrow reader that recognizes
-  the shapes these six files use and refuses, naming the workflow and the line, on anything else.
-  That asymmetry is the design: a reader that refuses on an unfamiliar shape cannot silently miss a
-  caller-affecting change, and a permissive one can. That includes anything indented under a value
+  the shapes the reusable workflow files use and refuses, naming the workflow and the line, on
+  anything else. That asymmetry is the design: a reader that refuses on an unfamiliar shape cannot
+  silently miss a caller-affecting change, and a permissive one can. That includes anything indented
+  under a value
   that already ended on its own line: a plain scalar wrapped onto a second line is legal YAML that a
   line-oriented reader would truncate to its first line, which would turn a changed input `default:`
   or a changed job `name:` into a note reporting that nothing changed. **If you add a shape it does
@@ -411,8 +412,8 @@ only way to know is to look at the setting.
 
 ### What this does not do
 
-It does not move a single caller. Thirteen `uses:` lines live in thirteen other repositories, and
-this repository has no way to edit them and no policy that can force them. Until each one moves, the
+It does not move a single caller. Each caller's `uses:` line lives in that caller's repository, and
+this repository has no way to edit it and no policy that can force it. Until each one moves, the
 `@main` fan-out is exactly what it was, and this is an offer rather than an enforcement.
 
 ## Every system and runtime
@@ -670,13 +671,13 @@ runner, past what one job may take. So `weekly-mutation.yml` splits it.
   coverage` exactly as the unsharded run did: red below a floor, never a commit. The merged report,
   the ratchet's report and the shard notes are the `mutation-report` artifact.
 
-**What the real tool still needs.** Sharding has landed in cosyte/config: its `cosyte-mutate` reads
-both variables and names them in its `--help`. It ships in the next patch release of
-`@cosyte/vitest-config`, 0.1.5, which is not on npm yet. `cosyte-mutate` in 0.1.4 does not read
-them: it runs everything and writes `mutation.json`, so with more than one shard each shard fails its
-check within 180 seconds, and with `shard-count: 1` the run works as a full run. The workflow side is proved
-against the stand-in in `test/fixtures/quality-stubs/`, which plays both releases. A library adopts
-more than one shard once 0.1.5 is published.
+**What the real tool needs.** `cosyte-mutate` reads both variables from `@cosyte/vitest-config`
+0.1.5, and 0.1.6 is the first version of it on npm since 0.1.4. In 0.1.4 it does not read them: it
+runs everything and writes `mutation.json`, so with more than one shard each shard fails its check
+within 180 seconds, and with `shard-count: 1` the run works as a full run. The workflow side is
+proved against the stand-in in
+`test/fixtures/quality-stubs/`, which plays both releases. A library runs more than one shard on
+0.1.6 or later.
 
 ## The performance standard's jobs
 
@@ -755,8 +756,8 @@ about two minutes for six cases), and its own suite's false alarm rate, which is
 
 **`check-docs-content` is OFF by default, and no caller changes behavior until it opts in by
 name.** Every caller tracks `@main` and picks up an edit to this workflow on its next run, so a
-default of `false` is the whole of what keeps a new gate from redding thirteen repositories on the
-day it merges.
+default of `false` is the whole of what keeps a new gate from redding every caller on the day it
+merges.
 
 **The hole it closes.** A repo that publishes `docs-content/` can merge and release content that
 breaks `docs.cosyte.com`, because nothing between the author and the published site resolves the
@@ -871,7 +872,7 @@ the default branch, from a job with no condition, no dependency and no matrix, b
 and a matrix of zero jobs both report as a **satisfied** context.
 
 **What it does not prove**, stated so it is not read as more: it says nothing about what a CALLING
-repository sees. Thirteen callers live in thirteen other repositories and this one has no route to
+repository sees. Each caller lives in its own repository and this one has no route to
 them. What it proves is that the property resolves to a real commit for a job defined by a reusable
 workflow of this repository, which is the fact that was assumed and wrong.
 
@@ -1337,8 +1338,8 @@ declares `needs:` and holds no environment, and nothing here relaxes a gate that
 ### What deliberately does not follow here
 
 - **`ci.yml`'s behavior is unchanged.** The settled fact may well argue for taking the input away,
-  or for callers requiring something unskippable instead, but thirteen repositories call this
-  workflow at `@main` and that is a policy change with an org-wide blast radius. It belongs to its
+  or for callers requiring something unskippable instead, but that is a policy change that reaches
+  every caller at once. It belongs to its
   own change with its own census, not to the investigation that measured it. The only edit made to
   `ci.yml` here is a comment at the input naming the consequence.
 - **No context list and no count is written by this change.** Nothing in a repository can observe its
@@ -1442,7 +1443,7 @@ successfully" took ~55s, which is not a 50 kB tarball upload.
 **The post-publish install gate used to run in that same window, and it runs the WIDEST CLASS OF CODE
 in this job.** It performs an `npm install` of the just-published package, whose transitive
 dependencies are **range-resolved at probe time rather than lockfile-pinned**, where everything above
-runs out of a lockfile the caller committed. It passes **`--ignore-scripts`** (founder decision,
+runs out of a lockfile the caller committed. It passes **`--ignore-scripts`** (decided
 2026-08-04), so it adds no third-party *lifecycle* execution to the list above. Since 2026-08-05 it no
 longer runs in the credential window either: both files above are deleted from disk before it (see
 below), and its entry probe's child gets an environment built from nothing. **What it still runs is
@@ -1612,7 +1613,7 @@ announced in the run log, because a fix that silently is not applied is worse th
 
 **A gate that fires after an irreversible act cannot gate.** The install gate below is real and it
 catches real defects, but it runs after `changeset publish`, so by the time it speaks the version is
-on the registry and permanent (ADR 0001). It can report; it cannot prevent. These two run in
+on the registry and permanent. It can report; it cannot prevent. These two run in
 `ci.yml`, on every pull request, before anything is published. They live in
 [`scripts/prepublish-check.mjs`](scripts/prepublish-check.mjs), unit-tested with no network and no
 npm in [`test/prepublish-check.test.mjs`](test/prepublish-check.test.mjs).
@@ -1671,7 +1672,7 @@ Read what `blocked-peer` does and does not establish before treating those two a
 `expect-unpublished-deps` is the same input `release.yml` takes, in the same grammar. A repo names its
 known-unpublished consumer dependencies and the gate asserts **exactly that set**: a named absence is
 the expected state and warns, an absence nobody named still fails. Without it, layer 2 red
-`transform` and `synth` for `@cosyte/fhir` (`FHIR-NPM-NAME`) until that package published, which
+`transform` and `synth` for `@cosyte/fhir` until that package published, which
 nobody could fix from those repos, and a permanently red gate is one people learn to ignore, which is the same failure as a step that
 never runs. With an open-ended one you get a mute, which is worse than no gate because it reads as a
 gate.
@@ -1729,7 +1730,7 @@ installing with the blocked names excised, which is a different probe from the o
 **`not-built` and `not-packed` are two verdicts on purpose.** From the tarball alone, "you forgot to
 build" and "your `files` field drops `dist`" are the same absence; from the tarball *and* the working
 tree they are distinguishable, and only the second is a defect in the package. Collapsing them would
-report a mistake in this workflow's step ordering as a packaging bug in thirteen repos.
+report a mistake in this workflow's step ordering as a packaging bug in every caller.
 
 ### It fails closed, which is the opposite of the gate below
 
@@ -1755,10 +1756,9 @@ weather. That stays three-valued and warns, exactly as it does post-publish.
 - **Layer 1 is stricter than reality for one shape, and it is default-ON, so it is stated here rather
   than left to be discovered.** It refuses `workspace:` and `catalog:`, which pnpm **rewrites to a
   real range at pack time**, so a working tree carrying one is not necessarily a defect the way a
-  published manifest carrying one is. Latent today: **none of the thirteen callers is a pnpm
-  workspace** (`config`, `docs`, `website` and `pathways` are, and none of them calls this workflow).
-  The first caller to adopt one gets a false red. Fix it then, by reading the packed manifest rather
-  than the working-tree one. Do not soften the rule, which is what makes it deterministic.
+  published manifest carrying one is. **A caller that is a pnpm workspace gets a false red.** Fix it
+  when that happens, by reading the packed manifest rather than the working-tree one. Do not soften
+  the rule, which is what makes it deterministic.
 - **The layers run in their own job, not as steps in `verify`.** They need a checkout of this repo for
   the script, `actions/checkout` refuses a path outside `GITHUB_WORKSPACE`, and a second tree inside
   the caller's workspace is visible to `pnpm lint`, `pnpm format:check` and `pnpm phi-scan`.
@@ -2184,8 +2184,8 @@ A manifest can be valid locally and meaningless remotely, and this org has shipp
 
 | Package | What the registry serves | What a consumer gets |
 |---|---|---|
-| `@cosyte/cli` `0.0.1` and `0.0.2` | four `file:vendor/*.tgz` dependencies plus six more in `optionalDependencies` | `ENOENT` on `node_modules/@cosyte/cli/vendor/cosyte-fhir-0.0.0.tgz`. Both versions are permanent and stay broken forever (ADR 0001) |
-| `@cosyte/transform` `0.0.5` | a required peer on `@cosyte/fhir` | `E404`, because `@cosyte/fhir` was not on the registry then (`FHIR-NPM-NAME`) |
+| `@cosyte/cli` `0.0.1` and `0.0.2` | four `file:vendor/*.tgz` dependencies plus six more in `optionalDependencies` | `ENOENT` on `node_modules/@cosyte/cli/vendor/cosyte-fhir-0.0.0.tgz`. Both versions are permanent and stay broken forever |
+| `@cosyte/transform` `0.0.5` | a required peer on `@cosyte/fhir` | `E404`, because `@cosyte/fhir` was not on the registry then |
 | `@cosyte/synth` `0.0.6` | the same peer, marked **optional** in `peerDependenciesMeta` | `ERESOLVE`. An optional peer whose packument 404s still fails the tree. **Optionality is not protection** |
 
 [`scripts/install-check.mjs`](scripts/install-check.mjs) closes it, unit-tested in
@@ -2271,7 +2271,7 @@ published". That reasoning is right and **it does not reach this gate**:
 **The sticky-issue route was the preferred design and is not available.** Opening an issue needs
 `issues: write`, and a called workflow's token can only be equal to or more restrictive than the
 caller's. No caller grants it, so requesting it would be an escalation and GitHub rejects the whole
-workflow at startup, one second, no jobs, no logs, for **all thirteen callers at once**. The menu is
+workflow at startup, one second, no jobs, no logs, for **every caller at once**. The menu is
 therefore exactly {warn, fail}, and a warning on a green run notifies nobody. `release.yml` already
 writes that residual down for the dispatch and accepts it there **only** because a backstop exists.
 
@@ -2279,16 +2279,16 @@ That mechanism is the same one behind [the caller-side `actions: read`
 grant](#the-caller-side-grant-and-it-is-a-prerequisite) the release-environment gate needs. The
 difference is not technical, it is that somebody decided to pay for one and not the other:
 `actions: read` is a **read** that proves the reviewer gate standing in front of a permanent publish,
-and the grant is a one-line change in thirteen calling jobs. `issues: write` is a write that buys a
+and the grant is a one-line change in each calling job. `issues: write` is a write that buys a
 notifier. Adding a fourth key to `release.yml`'s `permissions:` block is that same decision again,
 and `test/install-check.test.mjs` pins the set whole so it cannot be made by accident.
 
 ### Fail-closed on proof, fail-open on ambiguity
 
-This runs in the shared pipeline for thirteen packages, so a bug in it must not be able to red a
-correct release. It exits non-zero only on a **positive determination**. A network fault, a 5xx, a rate
-limit, a malformed response, an npm crash, a timed-out install, and any unexpected throw anywhere in
-the script all warn and exit 0.
+This runs in the shared pipeline for every package that calls it, so a bug in it must not be able
+to red a correct release. It exits non-zero only on a **positive determination**. A network fault, a
+5xx, a rate limit, a malformed response, an npm crash, a timed-out install, and any unexpected throw
+anywhere in the script all warn and exit 0.
 
 ### The gate owns its own clock, and that is not the step's timeout
 
@@ -2392,8 +2392,8 @@ publishes, nothing is absent, the installs simply pass, and the gate reports the
 the step summary so it gets deleted.
 
 That is what happened to the only entry it ever had by default. `expect-unpublished-deps` defaulted to
-`@cosyte/fhir` so that `transform` and `synth` did not red while npm refused that package
-(`FHIR-NPM-NAME`). `@cosyte/fhir` is on the registry now, the entry went stale, and the default has
+`@cosyte/fhir` so that `transform` and `synth` did not red while npm refused that package.
+`@cosyte/fhir` is on the registry now, the entry went stale, and the default has
 been empty since 2026-11-08.
 
 ## Release notes
@@ -2514,9 +2514,9 @@ arrived bytes fit before `changesets/action` runs. A run that cannot say what it
 publish. Only "wrong release" can fire afterwards, because the version it reconciles against is what
 Changesets reported publishing and does not exist any sooner.
 
-The renderer **translates** first (identifiers belong in the changeset, the changelog, the commit and
-the roadmap, never in a release body) and the gate then proves the translation worked. Translation is
-never silent: every rewrite and every dropped change is printed to the run log.
+The renderer **translates** first (an internal identifier never reaches a release body) and the gate
+then proves the translation worked. Translation is never silent: every rewrite and every dropped
+change is printed to the run log.
 
 **What the gate does and does not cover.** It enforces the *known* banned set, and it shares the
 project-prefix list with the translator, so it cannot catch an identifier from a program prefix
@@ -2622,7 +2622,7 @@ so only the unambiguously-internal determiner forms are rewritten.
 
 ### The bullet cap was raised from 200 to 400 on 2026-08-02
 
-**A founder call about how much a release bullet is allowed to say, not a workaround for one failing
+**A decision about how much a release bullet is allowed to say, not a workaround for one failing
 run.** `MAX_HEADLINE_CHARS` in `scripts/release-notes.mjs` is now **400**.
 
 What it was decided on: **`@cosyte/dicom` `0.0.7` was refused by the 200 cap on 2026-08-02, after its
@@ -2797,7 +2797,7 @@ has kept it unpublished. `never-versioned` does not cover it either, because `0.
 prior version.
 
 **The signal is the direction of the move, read at the commit that introduced `HEAD`'s version and
-nowhere else.** Under ADR 0001 a version never moves backwards and a published version is
+nowhere else.** A version never moves backwards and a published version is
 permanent, so a version this repository's own history has already moved *past* is not one it is
 releasing; it is one it has returned to. The release that follows a recovery is the **fresh Version
 PR**, which bumps back up, consumes the reworded changesets, and goes through this gate whole.
@@ -2816,10 +2816,10 @@ dotted numeric version, so an unorderable pair falls through to that same hard f
 
 | Rejected alternative | Why |
 |---|---|
-| tag `v0.0.3` on the unpublished version, to force `already-released` | **rejected by the founder, and not implemented.** The tag is this pipeline's proxy for "npm has this version". Creating one for a version npm does not have makes the proxy assert a falsehood, and trades away a deliberately fail-closed ADR 0001 property to route around a bug in the classifier. (Since 2026-11-08 the tag is made before the publish, so it is no longer that proxy; see "Why the tag comes before the publish". This still could not work: the tag is looked past on the tagged version commit, and no other commit publishes.) |
+| tag `v0.0.3` on the unpublished version, to force `already-released` | **rejected, and not implemented.** The tag is this pipeline's proxy for "npm has this version". Creating one for a version npm does not have makes the proxy assert a falsehood, and trades away a deliberately fail-closed property to route around a bug in the classifier. (Since 2026-11-08 the tag is made before the publish, so it is no longer that proxy; see "Why the tag comes before the publish". This still could not work: the tag is looked past on the tagged version commit, and no other commit publishes.) |
 | require that the commit **restored** changesets | rejected as a *precondition*, kept as reported **evidence**. Real evidence, but depending on that file shape makes the unblocking fragile (reword in the same commit, or drop one, and `fhir` stays blocked), and it buys no safety: every extra conjunct only narrows a verdict that already grants nothing. |
 | compare against the **highest** version anywhere in history | refuted by counter-example. One botched bump to `1.0.0`, reverted, would classify every subsequent genuine `0.0.x` release as superseded, forever and silently: the permanent deadlock this change removes, rebuilt. The comparison is **local** to the version commit for that reason. |
-| also require `consumed.length === 0` | considered and deliberately **widened**. A downward move that *did* consume changesets is not a release either, and today it derives notes and publishes a version lower than one the repository has already carried, which ADR 0001 forbids outright. Declining is strictly safer. The two shapes are told apart in the logged `reason` rather than one being hidden. |
+| also require `consumed.length === 0` | considered and deliberately **widened**. A downward move that *did* consume changesets is not a release either, and today it derives notes and publishes a version lower than one the repository has already carried, which is forbidden outright. Declining is strictly safer. The two shapes are told apart in the logged `reason` rather than one being hidden. |
 
 **The log does not claim "recovery" on a commit that restored nothing.** The reported evidence is
 whether the commit *restored* changesets, and the paragraph that says "this is a recovery, and a
@@ -3033,8 +3033,8 @@ seven inputs above by name.
 **`PRE-EXISTING`, recorded here because this change makes `RECOVERY` print more often and nobody
 should read it as new.** `RECOVERY`'s own text opens *"Nothing has been published"*, and that is a
 claim about the **`v<version>` tag proxy**, not about the registry. On a version that published but
-was never tagged, both that clause and the instruction to revert the version commit would be wrong
-under ADR 0001, which forbids moving a published version backwards. It is on `main` at
+was never tagged, both that clause and the instruction to revert the version commit would be wrong,
+because a published version never moves backwards. It is on `main` at
 `scripts/release-notes.mjs`'s `RECOVERY` constant and was already printed unconditionally from two
 other call sites before this change. **Not fixed here**: it is a claim about the tag-versus-registry
 proxy that the `already-released` verdict also rests on, and it wants its own item.
@@ -3053,7 +3053,7 @@ and in the worst direction. It is now derived from `TRANSLATION_RULES`.
 A refusal lands **late**: `prepare` runs on the version commit, so it arrives after the "Version
 Packages" PR merged and consumed the changeset, which is the expensive recovery under RECOVERY.
 Closing that means a lint over the pending `.changeset/*.md` running in `ci.yml`, on the pull request
-that introduces the changeset, where the fix is free. That is a new job across thirteen repos and
+that introduces the changeset, where the fix is free. That is a new job in every caller and
 wants its own census and its own commit; it would also subsume the standing "assert every changeset
 against the cap before merging a Version PR" procedure.
 
@@ -3074,7 +3074,7 @@ The Version PR then looks ordinary and merges. The publish runs. `@cosyte/<pkg>@
 the registry with a `CHANGELOG.md` inside its own tarball that does not mention `<version>`. Nothing
 above catches it: `format:check` reads valid markdown, and `release-notes.mjs` composes the release
 body from `.changeset/*.md` and **never opens `CHANGELOG.md`**. The run reports `success`. A
-published version is permanent (ADR 0001).
+published version is permanent.
 
 **This is the only step in the pipeline that opens `CHANGELOG.md`**, and it asserts the one fact
 none of the others assert.
@@ -3240,8 +3240,8 @@ private count appears, the listing is held to it, and a listing that falls short
   rather than a backstop for the pull-request one: the state being measured lives in other
   repositories and changes with no commit here.
 - **Nothing about any caller's pipeline.** This check is a same-repository workflow and is
-  deliberately not `on: workflow_call`. The thirteen repositories calling this repository's reusables
-  at `@main` are untouched by it, and the test file asserts that no reusable workflow published here
+  deliberately not `on: workflow_call`. The repositories calling this repository's reusables are
+  untouched by it, and the test file asserts that no reusable workflow published here
   runs it.
 
 ## What the account inherits, and the two things it cannot
@@ -3273,7 +3273,7 @@ rather than leaving "the same terms as the repository you're contributing to" po
 
 **The limit, stated rather than papered over: a repository with its own `CONTRIBUTING.md` gets none
 of this.** The override is per type, so its guide replaces this one whole and takes the inline
-governance answer with it. Thirteen callers is not thirteen repositories covered, and the coverage
+governance answer with it. A caller of the workflows is not a repository covered, and the coverage
 check above is the thing that measures which are, per type, rather than assuming.
 
 **Every pointer in a defaulted file here is a full URL, not a relative path.** A rendered default is
