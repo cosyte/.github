@@ -27,6 +27,13 @@
 // on the 0.2 line"). Each also names Pathways' line ("the 0.0 line"). Anywhere in the three files,
 // "<x.y> line" must be a line the catalog has, so a line no package is on any more is a finding.
 //
+// NOT ON NPM. A library the catalog marks `"onNpm": false` has not been released, and the catalog
+// gives it no npm address. It is in no list, count or release line above, which all speak of what
+// installs from npm, and the table has no row for it. Anywhere in the three files, nothing links to
+// its npm page, and a sentence that names its package says that it is not released ("not
+// released", "not yet released", "unreleased" or "not on npm"). A document may also not name it.
+// A library with `"onNpm": true`, or with no flag, is held to every check above.
+//
 // Every count of the libraries anywhere in the three files ("14 libraries", "8 standards", "6 built
 // on them", "All 14") must be the catalog's as well, so a count outside a list cannot go stale.
 //
@@ -78,8 +85,10 @@ export class CheckError extends Error {}
 /**
  * The parts of the catalog this check compares, refusing a catalog that lacks a field it reads.
  *
+ * `libraries`, `standards` and `builtOn` hold the libraries on npm; `unreleased` the ones that are not.
+ *
  * @param {any} catalog The parsed `catalog.json`.
- * @returns {{ libraries: any[], standards: any[], builtOn: any[], engine: any }}
+ * @returns {{ libraries: any[], unreleased: any[], standards: any[], builtOn: any[], engine: any }}
  */
 export function readCatalog(catalog) {
   const libraries = catalog?.libraries;
@@ -88,10 +97,18 @@ export function readCatalog(catalog) {
     throw new CheckError('the catalog lists no libraries.');
   }
   for (const library of libraries) {
-    for (const field of ['name', 'slug', 'tier', 'npm', 'docs', 'repository', 'line']) {
+    if (library?.onNpm !== undefined && typeof library.onNpm !== 'boolean') {
+      const name = JSON.stringify(library.name);
+      throw new CheckError(`the library ${name} has onNpm ${JSON.stringify(library.onNpm)}, which is not true or false.`);
+    }
+    const fields = ['name', 'slug', 'tier', 'npm', 'docs', 'repository', 'line'];
+    for (const field of library?.onNpm === false ? fields.filter((each) => each !== 'npm') : fields) {
       if (typeof library?.[field] !== 'string' || library[field] === '') {
         throw new CheckError(`a library in the catalog has no ${field}: ${JSON.stringify(library)}.`);
       }
+    }
+    if (library.onNpm === false && library.npm !== undefined) {
+      throw new CheckError(`${library.name} is not on npm and has an npm address, ${JSON.stringify(library.npm)}.`);
     }
     if (!LINE.test(library.line)) {
       throw new CheckError(`${library.name} is on the line ${JSON.stringify(library.line)}, which is not major.minor.`);
@@ -112,10 +129,13 @@ export function readCatalog(catalog) {
   if (!LINE.test(engine.line)) {
     throw new CheckError(`the catalog's engine is on the line ${JSON.stringify(engine.line)}, which is not major.minor.`);
   }
+  const published = libraries.filter((library) => library.onNpm !== false);
+  if (published.length === 0) throw new CheckError('the catalog lists no library on npm.');
   return {
-    libraries,
-    standards: libraries.filter((library) => library.tier === 'standard'),
-    builtOn: libraries.filter((library) => library.tier === 'built-on'),
+    libraries: published,
+    unreleased: libraries.filter((library) => library.onNpm === false),
+    standards: published.filter((library) => library.tier === 'standard'),
+    builtOn: published.filter((library) => library.tier === 'built-on'),
     engine,
   };
 }
@@ -405,8 +425,12 @@ export function checkTable(path, region, catalog) {
       findings.push(finding(path, region.line, message));
     }
   }
+  const unreleased = catalog.unreleased.map((library) => `\`${library.name}\``);
   for (const row of body.filter((each) => !listed.includes(each.cells[0]))) {
-    const message = `the table has a row for ${row.cells[0]}, which the catalog does not list.`;
+    const message = unreleased.includes(row.cells[0])
+      ? `the table has a row for ${row.cells[0]}, which the catalog says is not on npm; ` +
+        'the table lists what installs from npm.'
+      : `the table has a row for ${row.cells[0]}, which the catalog does not list.`;
     findings.push(finding(path, row.line, message));
   }
   if (findings.length === 0 && named.some((name, index) => name !== listed[index])) {
@@ -454,8 +478,56 @@ export function checkCounts(path, text, catalog) {
   return findings;
 }
 
+/** A regular expression's source that matches `text` literally. */
+const literal = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+
+/** What a sentence says to call a package not released. */
+const NOT_RELEASED = /\bnot (?:yet )?released\b|\bunreleased\b|\bnot (?:yet )?on npm\b/i;
+
+/** Where the sentence around `at` starts and ends: at `.`, `;`, `!` or `?` before a space, a blank line, or an item. */
+function sentenceAround(text, at) {
+  const breaks = /[.;!?](?=\s|$)|\n[ \t]*\n|\n(?=[ \t]*(?:[-*+] |\d+\. |\|))/g;
+  let start = 0;
+  let end = text.length;
+  for (const match of text.matchAll(breaks)) {
+    if (match.index + match[0].length <= at) start = match.index + match[0].length;
+    else if (match.index >= at) {
+      end = match.index;
+      break;
+    }
+  }
+  return text.slice(start, end);
+}
+
 /**
- * The findings for one document: its lists, then its counts, then its release lines.
+ * The findings for each library the catalog says is not on npm: a link to its npm page, and a
+ * sentence that names its package without saying it is not released. A row of a table list is
+ * left to the table's own finding.
+ *
+ * @param {Set<number>} skipped The lines of the document's table lists.
+ */
+export function checkUnreleased(path, text, catalog, skipped = new Set()) {
+  const findings = [];
+  const lineOf = (index) => text.slice(0, index).split('\n').length;
+  for (const { name } of catalog.unreleased) {
+    const npm = new RegExp(`https?://(?:www\\.)?npmjs\\.com/package/${literal(name)}(?![\\w.-])`, 'g');
+    for (const match of text.matchAll(npm)) {
+      findings.push(finding(path, lineOf(match.index), `${name} is not on npm, and this links to ${match[0]}.`));
+    }
+    const named = new RegExp(`(?<![\\w/@.-])${literal(name)}(?![\\w.-])`, 'g');
+    for (const match of text.matchAll(named)) {
+      const line = lineOf(match.index);
+      if (skipped.has(line) || NOT_RELEASED.test(sentenceAround(text, match.index))) continue;
+      const message = `${name} is not on npm, and the sentence that names it does not say it is not released.`;
+      findings.push(finding(path, line, message));
+    }
+  }
+  return findings;
+}
+
+/**
+ * The findings for one document: its lists, then its counts, then its release lines, then what it
+ * says of a library not on npm.
  *
  * @param {string} path The document's path from the repository root.
  * @param {string} text The document.
@@ -478,6 +550,10 @@ export function checkDocument(path, text, kinds, catalog) {
   }
   findings.push(...checkCounts(path, text, catalog));
   findings.push(...checkLineMentions(path, text, catalog));
+  const tableLines = new Set(
+    regions.filter((region) => region.kind === 'table').flatMap((region) => region.lines.map((_, index) => region.first + index)),
+  );
+  findings.push(...checkUnreleased(path, text, catalog, tableLines));
   return findings;
 }
 
@@ -557,9 +633,12 @@ export function main(argv) {
       );
       return 1;
     }
+    const names = catalog.unreleased.map((library) => library.name);
+    const unreleased =
+      names.length === 0 ? '' : `, and ${serialList(names)}, which ${names.length === 1 ? 'is' : 'are'} not on npm`;
     process.stdout.write(
       `package lists: OK (${documents} follow the catalog in ${source}: ` +
-        `${catalog.libraries.length} libraries and ${catalog.engine.displayName})\n`,
+        `${catalog.libraries.length} libraries and ${catalog.engine.displayName}${unreleased})\n`,
     );
     return 0;
   } catch (error) {
