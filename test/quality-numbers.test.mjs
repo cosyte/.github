@@ -344,8 +344,9 @@ test('a value a suite or a runner names cannot open MDX or end a table cell', ()
   doc.suite.name = '<script>{x}</script>';
   doc.environment.cpuModel = 'CPU | {1}';
   const body = renderPerformance({ ...BASE_NUMBERS, benchmarks: { status: 'measured', scalingGate: 'passed', readings: ['a.json'], unreadable: [] } }, [doc]);
-  assert.doesNotMatch(body, /<script>|\{x\}|CPU \| \{1\}/);
-  assert.match(body, /^### \\<script\\>\\\{x\\\}\\<\/script\\>$/m);
+  for (const raw of ['<script>', '{x}', 'CPU | {1}']) assert.ok(!body.includes(raw), `${raw} reaches the page unescaped`);
+  assert.ok(body.split('\n').includes('### \\<script\\>\\{x\\}\\</script\\>'), body);
+  assert.ok(body.includes('CPU \\| \\{1\\}'), body);
 });
 
 const BASE_NUMBERS = {

@@ -587,8 +587,13 @@ export function fill(options) {
   for (const { file, name } of PAGES) {
     const shown = `${options.docsDir}/${file}`;
     const where = path.join(options.repo, options.docsDir, file);
-    if (!existsSync(where)) {
-      said.push(`no ${shown}, so there is no ${name} page to fill`);
+    // Read once, and the same read decides whether the page exists, so nothing can change between a
+    // check and the use of what it checked.
+    let text;
+    try {
+      text = readFileSync(where, 'utf8');
+    } catch (error) {
+      said.push(error?.code === 'ENOENT' ? `no ${shown}, so there is no ${name} page to fill` : `left ${shown} as it is: ${why(error)}`);
       continue;
     }
     if (missing !== null) {
@@ -601,7 +606,7 @@ export function fill(options) {
       continue;
     }
     try {
-      writeFileSync(where, fillPage(readFileSync(where, 'utf8'), page.body));
+      writeFileSync(where, fillPage(text, page.body));
       said.push(`filled ${shown} from this run's measurements`);
     } catch (error) {
       said.push(`left ${shown} as it is: ${why(error)}`);
