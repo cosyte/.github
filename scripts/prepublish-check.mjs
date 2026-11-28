@@ -628,11 +628,16 @@ export async function packTree({
   };
 }
 
-/** Install a tarball PATH into a clean room. Resolves, never rejects. */
+/**
+ * Install a tarball PATH into a clean room. Resolves, never rejects. `packages` are further
+ * `<name>@<range>` specs installed in the same command, with the same flags and registry; the caller
+ * vets each one.
+ */
 export async function installTarball({
   dir,
   tarball,
   registry,
+  packages = [],
   npmBin = "npm",
   timeoutMs = DEFAULT_COMMAND_TIMEOUT_MS,
 }) {
@@ -643,7 +648,7 @@ export async function installTarball({
   // second copy here.
   const result = await runCommand(
     npmBin,
-    ["install", tarball, "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel", "error"],
+    ["install", tarball, ...packages, "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel", "error"],
     { cwd: dir, env: cleanRoomEnv(dir, registry), timeoutMs },
   );
   return { ok: result.code === 0, code: result.code, output: `${result.out}\n${result.err}`.trim() };

@@ -17,6 +17,17 @@ so the next change to this file moves those lines under a heading with that name
 
 ## Unreleased
 
+- The docs samples gate (`run-tarball-samples`, `scripts/tarball-samples.mjs`) installs every peer
+  that the package's `peerDependenciesMeta` marks optional, by its `peerDependencies` range, in the
+  same `npm install` as the tarball, with the same flags (`--ignore-scripts` among them) and the
+  same registry. Before, npm left those peers out, so a sample importing one (such as `fast-check`
+  for a property-test helper) failed against a tarball that is fine. An optional peer whose range a
+  registry cannot resolve, or whose name is not a package name, now refuses the input (exit 2). A
+  sample importing a package the manifest neither depends on nor names as a peer still fails.
+  `installTarball` in `scripts/prepublish-check.mjs` takes an optional `packages` list; its other
+  caller passes none and is unchanged. No input, default, job id, secret or permission changed.
+  Act on: nothing. A caller whose samples import an optional peer can now turn
+  `run-tarball-samples` on.
 - `release.yml` fills the "Current numbers" sections of a library's `testing-and-quality.md` and
   `performance.md` at release, from what that release run measured, before the caller's
   `pack-docs-cmd` packs the docs, so the docs archive on the GitHub release carries them

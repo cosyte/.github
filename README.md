@@ -1866,7 +1866,11 @@ made, as a red `Verify` does: re-run the run's failed jobs once the cause is gon
   sample on the pages under `docs-dir` (the generated `api/` folder left out) there, importing the
   package by its published name. A `// =>` line is an assertion, a `throws` sample must throw, and a
   `no-run <reason>` sample is listed and not run. TypeScript runs with Node's type stripping and is not
-  type-checked here; the library's own sample suite type-checks it.
+  type-checked here; the library's own sample suite type-checks it. npm leaves out a peer that
+  `peerDependenciesMeta` marks optional, so each one is installed in the same `npm install` as the
+  tarball, by its `peerDependencies` range and with the same flags and registry; a range a registry
+  cannot resolve refuses the input. A sample that imports anything else the manifest does not name
+  still fails.
 - **The SBOM** (`scripts/sbom.mjs`). A CycloneDX 1.5 JSON file, `sbom.cdx.json`, naming the package
   and every package in its installed production tree, with versions, purls and declared licenses.
   The `release` job writes it before the publish, so an SBOM that cannot be written stops the

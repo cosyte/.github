@@ -27,6 +27,15 @@
 //
 // The install and the samples run with an environment built from nothing (`probeChildEnv`), so no
 // credential of the job reaches a sample or a dependency's install script.
+//
+// OPTIONAL PEERS. npm installs a package's required peers by itself and leaves out every peer that
+// `peerDependenciesMeta` marks optional, so a sample that imports one (a property-test helper
+// importing `fast-check`) would fail against a tarball that is fine. A reader who follows that
+// sample installs the peer by the range the package names, so the gate installs each optional peer
+// by its `peerDependencies` range, in the same `npm install` as the tarball, with the same flags and
+// registry. A range a registry cannot resolve, or a name that is not a package name, refuses the
+// input (exit 2). Nothing else is installed, so a sample importing a package the manifest neither
+// depends on nor names as a peer still fails.
 
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -34,7 +43,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 
-import { DEFAULT_REGISTRY, makeCleanRoom, probeChildEnv, runCommand } from './install-check.mjs';
+import { DEFAULT_REGISTRY, isRegistrySpecifier, makeCleanRoom, probeChildEnv, runCommand } from './install-check.mjs';
 import { installTarball, packTree } from './prepublish-check.mjs';
 
 /** The fence languages that make a block a sample. */
@@ -143,6 +152,36 @@ export function samplePages(docsDir) {
   return found.sort();
 }
 
+/** An npm package name, scoped or not. Anything else (a leading `-` above all) is never an argument. */
+const PACKAGE_NAME = /^(?:@[a-z0-9~][a-z0-9._~-]*\/)?[a-z0-9~][a-z0-9._~-]*$/;
+
+/**
+ * The optional peers to install with the tarball: every peer `peerDependenciesMeta` marks optional,
+ * as `<name>@<range>` from `peerDependencies`. One marked optional with no range there is not a peer
+ * npm would install for anyone, so it is listed apart and not installed. One whose range a registry
+ * cannot resolve, or whose name is not a package name, is refused.
+ *
+ * @param {Record<string, any>} manifest
+ * @returns {{ install: string[], unranged: string[], refused: { name: string, spec: string }[] }}
+ */
+export function optionalPeers(manifest) {
+  const peers = manifest?.peerDependencies && typeof manifest.peerDependencies === 'object' ? manifest.peerDependencies : {};
+  const meta = manifest?.peerDependenciesMeta && typeof manifest.peerDependenciesMeta === 'object' ? manifest.peerDependenciesMeta : {};
+  /** @type {{ install: string[], unranged: string[], refused: { name: string, spec: string }[] }} */
+  const found = { install: [], unranged: [], refused: [] };
+  for (const [name, entry] of Object.entries(meta)) {
+    if (entry?.optional !== true) continue;
+    if (!Object.hasOwn(peers, name)) {
+      found.unranged.push(name);
+      continue;
+    }
+    const spec = peers[name];
+    if (!PACKAGE_NAME.test(name) || !isRegistrySpecifier(spec)) found.refused.push({ name, spec: String(spec) });
+    else found.install.push(`${name}@${String(spec).trim()}`);
+  }
+  return found;
+}
+
 /** `--flag value` pairs. */
 function parseFlags(argv) {
   /** @type {Record<string, string>} */
@@ -217,6 +256,14 @@ export async function main(argv, io = {}) {
   }
   if (plan.length === 0) return skip(`${name} has no TypeScript or JavaScript sample under ${docsName}/`);
 
+  const peers = optionalPeers(manifest);
+  if (peers.refused.length > 0) {
+    const list = peers.refused.map((peer) => `${peer.name} (${JSON.stringify(peer.spec)})`).join(', ');
+    out(`::error title=Samples gate refused its input::optional peer(s) ${list} cannot be installed from the registry: each needs a package name and a registry range in peerDependencies\n`);
+    return 2;
+  }
+  for (const peer of peers.unranged) out(`optional peer ${peer} not installed: peerDependenciesMeta names it and peerDependencies gives it no range\n`);
+
   const work = mkdtempSync(path.join(env.RUNNER_TEMP || tmpdir(), 'cosyte-tarball-samples-'));
   /** @type {string[]} */
   const failures = [];
@@ -230,7 +277,8 @@ export async function main(argv, io = {}) {
     const packed = await packTree({ repo, destination: work });
     out(`packed ${path.basename(packed.tarball)}\n`);
     const room = await makeCleanRoom(work);
-    const installed = await installTarball({ dir: room, tarball: packed.tarball, registry: flags.registry || DEFAULT_REGISTRY });
+    const installed = await installTarball({ dir: room, tarball: packed.tarball, registry: flags.registry || DEFAULT_REGISTRY, packages: peers.install });
+    if (peers.install.length > 0) out(`optional peers installed with the tarball: ${peers.install.join(', ')}\n`);
     if (!installed.ok) {
       out(`::error title=Tarball did not install::${path.basename(packed.tarball)} did not install into a clean directory (npm exited ${installed.code}), so no sample could run against it.\n${installed.output}\n`);
       summary(['### Samples against the packed tarball: fail', '', `${path.basename(packed.tarball)} did not install into a clean directory.`]);
