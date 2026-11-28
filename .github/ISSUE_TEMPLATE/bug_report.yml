@@ -27,7 +27,7 @@ body:
         - "@cosyte/synth"
         - "@cosyte/dates"
         - "@cosyte/cli"
-        - "Pathways (in development)"
+        - "Pathways"
         - "shared config / tooling (@cosyte/tsconfig, eslint-config, …)"
         - "other / not sure"
     validations:

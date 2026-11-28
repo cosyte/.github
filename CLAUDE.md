@@ -16,13 +16,14 @@ runs the script with `--stdin` over the PR title, body and commits. CI alone add
 `job.workflow_sha` probe and the org defaults coverage check.
 
 Run actionlint 1.7.12 (`mise exec actionlint@1.7.12 -- actionlint`): CI runs rhysd/actionlint's
-release binary at that version, checked against a pinned SHA-256, and an older one reports
+release binary at that version, checked against a pinned SHA-256 by the one install,
+`.github/actions/actionlint-install`, and an older one reports
 `job.workflow_sha` false positives that `.github/actionlint.yaml` misses. The `actionlint` jobs run
 the binary itself, so their exit status is actionlint's own over every tracked workflow file. Never
 move them back to `reviewdog/action-actionlint`: it annotated only lines in the diff, which let
 stale ignores turn `main` red behind a green PR (#61); #80 measured it exiting 0 on a finding; and
 from v1.75.0 it installs actionlint from a fork with `curl | bash`. Moving to a new actionlint means
-changing the version and the SHA-256 together, in both files.
+changing the version and the SHA-256 together, in the action's restore key and install step.
 
 ## Hazard: public at once, and a merge reaches every library
 

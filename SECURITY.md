@@ -8,7 +8,10 @@ This policy covers our 14 open-source libraries and Pathways:
   `@cosyte/ccda`, `@cosyte/x12`, `@cosyte/ncpdp`, `@cosyte/astm`, and `@cosyte/dicom`;
 - 6 libraries built on them: `@cosyte/terminology`, `@cosyte/transform`, `@cosyte/deid`,
   `@cosyte/synth`, `@cosyte/dates`, and `@cosyte/cli`;
-- [Pathways](https://github.com/cosyte/pathways), our integration engine, in development;
+- each library on its current release line: transform and deid on the 0.2 line, and the others on
+  the 0.1 line;
+- [Pathways](https://github.com/cosyte/pathways), our integration engine, released on the 0.0 line
+  and still in development;
 - the shared build, lint, and test tooling they use, in
   [cosyte/config](https://github.com/cosyte/config) and
   [cosyte/.github](https://github.com/cosyte/.github).
@@ -26,7 +29,7 @@ data in a report. Either of these routes reaches us:
 - **Email** to [security@cosyte.com](mailto:security@cosyte.com), with `SECURITY` in the subject
   line.
 
-Tell us the package and version (for Pathways, the commit), what you found, and the smallest input
+Tell us the package and version (for Pathways run from source, the commit), what you found, and the smallest input
 that reproduces it. Use **synthetic data only**, never real PHI (see below).
 
 We aim to acknowledge a report within **5 business days**, and we keep you posted as we confirm,
@@ -34,10 +37,16 @@ fix, and release. We credit you in the advisory unless you would rather stay ano
 
 ## Supported versions
 
-- **The 14 libraries:** the 0.1 line is supported. We release each fix as a new version on the 0.1
-  line, so upgrade to the latest 0.1 release to get it. The older 0.0.x releases are not supported
-  and get no fixes.
-- **Pathways:** not released yet. Report against its `main` branch, where fixes land.
+<!-- catalog:lines:start: test/package-lists.mjs checks these lines against the package catalog. -->
+
+- **The 14 libraries:** each library's current release line is supported: `@cosyte/transform` and
+  `@cosyte/deid` on the 0.2 line, and the others on the 0.1 line. We release each fix as a new
+  version on a library's current line, so upgrade to its latest release to get it. Earlier lines,
+  the 0.0.x releases included, are not supported and get no fixes.
+- **Pathways:** released on the 0.0 line. We release each fix as a new version on that line, so
+  upgrade to the latest release to get it.
+
+<!-- catalog:lines:end -->
 
 ## What is in scope
 
@@ -55,11 +64,11 @@ surface we care about most:
   credentials its configuration requires, a way to read messages stored encrypted at rest without
   the key, or PHI in a log, an error, or the health endpoint.
 
-Four of the libraries have a third-party runtime dependency, one each. Three require theirs:
-`@cosyte/ccda` on `@xmldom/xmldom`, `@cosyte/ncpdp` on `fast-xml-parser`, and `@cosyte/dates` on
-`temporal-polyfill`. `@cosyte/cli` declares `@modelcontextprotocol/sdk` as an optional dependency
-and loads it only when its MCP server starts. The others depend on nothing outside `@cosyte`, so the
-third-party surface is small by design.
+`@cosyte/ccda` requires `@xmldom/xmldom` and `@cosyte/dates` requires `temporal-polyfill` at
+runtime. `@cosyte/cli` declares `@modelcontextprotocol/sdk` as an optional dependency and loads it
+only when its MCP server starts. Some libraries declare `fast-check` as an optional peer dependency,
+which npm does not install unless you do. No library requires any other package outside `@cosyte`,
+so the third-party surface is small by design.
 
 ## A note on PHI
 

@@ -25,7 +25,7 @@ body:
         - "@cosyte/synth"
         - "@cosyte/dates"
         - "@cosyte/cli"
-        - "Pathways (in development)"
+        - "Pathways"
         - "shared config / tooling"
         - "other / not sure"
     validations:
