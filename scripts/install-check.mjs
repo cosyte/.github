@@ -321,14 +321,20 @@ export function parseAllowance(raw) {
 //
 // Probed ONLY where the manifest itself declares the condition, because a false red here is
 // expensive. An ESM-only package legitimately cannot be `require`d, and this must not call that a
-// defect. A package declaring neither condition has no entry point probed at all, and the reporting
-// says so rather than claiming its entry points loaded.
+// defect. A package declaring no loadable condition has no entry point probed at all, and the
+// reporting says so rather than claiming its entry points loaded.
+//
+// `default` COUNTS AS AN `import` ENTRY POINT. It is the condition every resolver falls back to, and
+// a map holding only `types` and `default` (the shape `@cosyte/dates` ships) was once probed for
+// neither, so its release reported an install with no entry point asserted. `import()` loads an ESM
+// or a CJS target alike, so it is the probe; `require()` stays tied to a declared `require`, since an
+// ESM target with top-level await cannot be required and that is not a defect.
 /** @param {Record<string, any>} manifest */
 export function entryPointProbes(manifest) {
   const root = manifest?.exports?.["."] ?? manifest?.exports;
   const hasConditions = root && typeof root === "object" && !Array.isArray(root);
   const esm = hasConditions
-    ? Boolean(root.import)
+    ? Boolean(root.import) || Boolean(root.default)
     : Boolean(manifest?.module) || manifest?.type === "module";
   const cjs = hasConditions
     ? Boolean(root.require)

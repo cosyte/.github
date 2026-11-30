@@ -605,14 +605,15 @@ test('the staging run waits, bounded three times over, in the right order', () =
   assert.equal(Number(declared[1]), DEFAULT_WINDOW_MINUTES);
 });
 
-test('the version job asks what is owed on every run, tags before it installs, and only narrows is-release', () => {
+test('the version job asks what is owed on every run, tags a publish after its gates, and only narrows is-release', () => {
   const workflow = parseWorkflow(readWorkflow(WORKFLOW, readFileSync));
   const version = workflow.byId.version;
   const step = (id) => version.steps.find((candidate) => candidate.fields.id === id);
   const notes = step('notes');
   const promoted = step('promoted');
   const tag = step('tag');
-  assert.ok(notes && promoted && tag);
+  const tagFinalize = step('tag-finalize');
+  assert.ok(notes && promoted && tag && tagFinalize);
   assert.ok(promoted.index > notes.index, 'it runs after the notes gate, which can stop the run first');
   // ON EVERY RUN: a tag no longer proves a publish, so a tagged version is asked what it is owed too.
   assert.equal(promoted.fields.if, undefined, 'the promoted step must run on every push, tagged or not');
@@ -620,21 +621,29 @@ test('the version job asks what is owed on every run, tags before it installs, a
   assert.equal(promoted.env.GH_TOKEN, '${{ secrets.GITHUB_TOKEN }}');
   assert.deepEqual(Object.keys(promoted.env).sort(), ['GH_TOKEN', 'PACKAGE_NAME']);
 
-  // THE TAG, BEFORE ANYTHING SLOW. It is the version commit's whole defence against a workflow change
-  // merging while its release is in flight, so it sits straight after the two questions that decide
-  // whether it is owed, and ahead of `pnpm install` and `Verify`, which take minutes.
-  assert.equal(tag.index, promoted.index + 1, 'the tag step comes straight after the promoted step');
+  // A VERSION npm ALREADY SERVES IS TAGGED BEFORE ANYTHING SLOW. It has nothing left to gate, and
+  // `finalize` starts after a red `Verify`, so its tag sits straight after the two questions that
+  // decide whether it is owed, ahead of `pnpm install` and `Verify`, which take minutes.
+  assert.equal(tagFinalize.index, promoted.index + 1, 'the finalize tag step comes straight after the promoted step');
   const install = version.steps.find((candidate) => /pnpm install --frozen-lockfile/.test(candidate.body));
   const verify = version.steps.find((candidate) => candidate.label === 'Verify');
-  assert.ok(install && verify && tag.index < install.index && tag.index < verify.index, 'the tag is made before the install');
+  assert.ok(install && verify && tagFinalize.index < install.index, 'the finalize tag is made before the install');
+  assert.equal(tagFinalize.fields.if, "${{ steps.promoted.outputs.finalize == 'true' }}", 'tagged exactly when this run owes a finalize');
+
+  // THE TAG OF A PUBLISH, AFTER EVERY PRE-PUBLISH GATE. A gate that refuses skips it, so no tag is
+  // left on a version that never shipped; it still comes before the approval and the publish.
+  const lastGate = Math.max(...version.steps.filter((candidate) => candidate.label.startsWith('Release gate, ')).map((candidate) => candidate.index));
+  assert.ok(tag.index > verify.index && tag.index > lastGate, 'the publish tag is made after Verify and the release gates');
   assert.equal(
     tag.fields.if,
-    "${{ (steps.notes.outputs.is-release == 'true' && steps.promoted.outputs.live != 'true') || steps.promoted.outputs.finalize == 'true' }}",
-    'tagged exactly when this run owes a publish (is-release without the tag term) or a finalize',
+    "${{ steps.notes.outputs.is-release == 'true' && steps.promoted.outputs.live != 'true' }}",
+    'tagged exactly when this run owes a publish (is-release without the tag term)',
   );
-  assert.match(tag.body, /node \.cosyte-release-tooling\/scripts\/release-tag\.mjs ensure --repo \. --package "\$PACKAGE_NAME"/);
-  assert.equal(tag.env.GH_TOKEN, '${{ secrets.GITHUB_TOKEN }}', 'the automatic token, at the contents: write this job already holds');
-  assert.deepEqual(Object.keys(tag.env).sort(), ['GH_TOKEN', 'PACKAGE_NAME']);
+  for (const writer of [tag, tagFinalize]) {
+    assert.match(writer.body, /node \.cosyte-release-tooling\/scripts\/release-tag\.mjs ensure --repo \. --package "\$PACKAGE_NAME"/);
+    assert.equal(writer.env.GH_TOKEN, '${{ secrets.GITHUB_TOKEN }}', 'the automatic token, at the contents: write this job already holds');
+    assert.deepEqual(Object.keys(writer.env).sort(), ['GH_TOKEN', 'PACKAGE_NAME']);
+  }
 
   assert.deepEqual(
     {
@@ -645,23 +654,27 @@ test('the version job asks what is owed on every run, tags before it installs, a
     },
     {
       'is-release': "${{ steps.notes.outputs.is-release == 'true' && steps.promoted.outputs.live != 'true' && steps.tag.outputs.ready == 'true' }}",
-      finalize: "${{ steps.promoted.outputs.finalize == 'true' && steps.tag.outputs.ready == 'true' }}",
+      finalize: "${{ steps.promoted.outputs.finalize == 'true' && steps.tag-finalize.outputs.ready == 'true' }}",
       'finalize-version': '${{ steps.promoted.outputs.version }}',
       'finalize-sha': '${{ steps.promoted.outputs.sha }}',
     },
   );
 
-  // A REFUSED TAG IS A RED RUN, AFTER THE VERSION PR STEP. The tag step exits 0 on a refusal so the
+  // A REFUSED TAG IS A RED RUN, AFTER THE VERSION PR STEP. Each tag step exits 0 on a refusal so the
   // Version PR is still opened on this push; this last step is where the refusal fails the job.
   const changesets = step('changesets');
+  assert.ok(tag.index < changesets.index, 'the publish tag is made before the Version PR step');
   const refuse = version.steps.find((candidate) => /steps\.tag\.outputs\.ready != 'true'/.test(candidate.fields.if ?? ''));
   assert.ok(refuse, 'the version job must fail when a release it owes could not be tagged');
-  assert.equal(refuse.fields.if, "${{ steps.tag.outcome == 'success' && steps.tag.outputs.ready != 'true' }}");
+  assert.equal(
+    refuse.fields.if,
+    "${{ (steps.tag.outcome == 'success' && steps.tag.outputs.ready != 'true') || (steps.tag-finalize.outcome == 'success' && steps.tag-finalize.outputs.ready != 'true') }}",
+  );
   assert.ok(refuse.index > changesets.index, 'after the Version PR step, so a refusal does not stop the Version PR');
   assert.equal(refuse.index, version.steps.length - 1, 'and last');
   assert.match(refuse.body, /exit 1/);
   assert.match(refuse.body, /gh run rerun \$GITHUB_RUN_ID --failed --repo \$GITHUB_REPOSITORY/);
-  assert.equal(refuse.env.TAG_COMMAND, '${{ steps.tag.outputs.command }}');
+  assert.equal(refuse.env.TAG_COMMAND, '${{ steps.tag.outputs.command || steps.tag-finalize.outputs.command }}');
 });
 
 test('finalize and release never start in the same run, and finalize cannot publish', () => {

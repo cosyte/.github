@@ -62,10 +62,10 @@ name: Release
 #   So the job is split on the one line that matters, which is reversibility:
 #
 #     `version`   NO environment. Runs the protection gate, checks out, derives the release notes,
-#                 TAGS THE VERSION COMMIT (see "THE TAG COMES BEFORE THE PUBLISH" below), verifies,
-#                 and hands `changesets/action` NO publish command at all, so it can open or refresh
-#                 the Version PR and CANNOT publish. Holds no `id-token: write`, so it has no way to
-#                 authenticate to npm at all.
+#                 verifies, runs the pre-publish gates, TAGS THE VERSION COMMIT (see "THE TAG COMES
+#                 BEFORE THE PUBLISH" below), and hands `changesets/action` NO publish command at
+#                 all, so it can open or refresh the Version PR and CANNOT publish. Holds no
+#                 `id-token: write`, so it has no way to authenticate to npm at all.
 #     `release`   `needs: version`, `if:` the version job's `is-release` output, `environment:
 #                 release`. Resolves the publish path, publishes, cuts the GitHub release at the tag
 #                 the version job made, dispatches the docs rebuild, and runs the post-publish install
@@ -180,9 +180,11 @@ name: Release
 # those minutes left a version on npm that no run could ever tag or release: `@cosyte/transform@0.1.4`
 # on 2026-11-08, twice, the second time in `finalize`. So:
 #
-#   1. the version job tags the version commit (`scripts/release-tag.mjs`), seconds after the merge,
-#      before `pnpm install` and `Verify`, and `is-release` and `finalize` are both withheld unless
-#      `v<version>` is on that commit when the step ends;
+#   1. the version job tags the version commit (`scripts/release-tag.mjs`) once `Verify` and the
+#      pre-publish gates have passed, before the approval and the publish, and `is-release` is
+#      withheld unless `v<version>` is on that commit when the step ends. A version npm already
+#      serves is tagged for `finalize` straight after the notes gate instead, since it has nothing
+#      left to gate, and `finalize` is withheld the same way;
 #   2. every GitHub release is created at that existing tag with `--verify-tag` and no `--target`,
 #      which GitHub allows a `GITHUB_TOKEN` whatever the default branch has become (measured
 #      2026-11-08: sending `target_commitish` is refused even for a tag that exists);
@@ -194,7 +196,10 @@ name: Release
 #
 #   So the tag no longer proves a publish: on the version commit `release-notes.mjs` looks past it,
 #   and `promotion.mjs pending` asks npm and the GitHub release, which is only ever created for a
-#   version npm serves. README.md, "Why the tag comes before the publish", has the measurements.
+#   version npm serves. What it does say, when this pipeline made it for a publish, is that the
+#   version passed every pre-publish gate: a gate that refuses runs before the tag step and skips
+#   it, so it leaves no tag on a version that never shipped. README.md, "Why the tag comes before the publish", has the measurements and the
+#   trade-off.
 #
 # RELEASE NOTES. The GitHub release body is DERIVED from the changesets the "Version Packages" PR
 # consumed: each is a human-written summary of one change, they are what drove the version bump, and
@@ -585,19 +590,21 @@ jobs:
     # 2026-11-08). It reads `true` only when the tag step SAW the tag on that commit, so a step that
     # was skipped, refused or faulted withholds the publish, and the step after the Version PR step
     # turns a refusal into a red run that names the command to make it by hand. Neither term can turn
-    # a `false` into a `true`.
+    # a `false` into a `true`. The tag step runs after the pre-publish gates, so a gate that refuses
+    # skips it, and the run leaves no tag on a version it never published.
     #
     # `finalize`, `finalize-version` and `finalize-sha` are the `promoted` step's answer to what such a
     # version is still owed, read by the `finalize` job: whether it lacks a GitHub release, which
-    # version it is, and the commit where package.json became it, with the same tag conjunct, because
-    # `finalize` releases at that tag and makes none. They are written by steps BELOW the protection
+    # version it is, and the commit where package.json became it, with a tag conjunct of its own
+    # (`tag-finalize`, made before the install), because `finalize` releases at that tag and makes
+    # none. They are written by steps BELOW the protection
     # gate, so a run the gate refused never sets them, and that is what keeps the `finalize` job's
     # `!cancelled()` from reaching past a failed gate.
     outputs:
       is-release: ${{ steps.notes.outputs.is-release == 'true' && steps.promoted.outputs.live != 'true' && steps.tag.outputs.ready == 'true' }}
       version: ${{ steps.notes.outputs.version }}
       release-notes-b64: ${{ steps.notes-transfer.outputs.release-notes-b64 }}
-      finalize: ${{ steps.promoted.outputs.finalize == 'true' && steps.tag.outputs.ready == 'true' }}
+      finalize: ${{ steps.promoted.outputs.finalize == 'true' && steps.tag-finalize.outputs.ready == 'true' }}
       finalize-version: ${{ steps.promoted.outputs.version }}
       finalize-sha: ${{ steps.promoted.outputs.sha }}
       # The quality pages' two sections, rendered from this run's measurements, read by the release
@@ -708,7 +715,7 @@ jobs:
       # It runs on the runner's preinstalled Node rather than after `actions/setup-node`, deliberately:
       # `setup-node` is the step that writes the registry `.npmrc`, and the gate has to precede
       # everything that authenticates to a registry. The script is Node built-ins only.
-      - name: The caller's release environment must be a proven human gate
+      - name: The caller's release environment must be a proven reviewer gate
         env:
           # `GH_TOKEN`, NOT `GITHUB_TOKEN`, and the name is load-bearing in this file. `GITHUB_TOKEN`
           # here means one thing, asserted by `test/release-notes.test.mjs`: the credential
@@ -871,27 +878,28 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           node .cosyte-release-tooling/scripts/promotion.mjs pending --repo . --package "$PACKAGE_NAME"
-      # TAG THE VERSION COMMIT NOW, BEFORE THE DEFAULT BRANCH CAN MOVE ON, AND BEFORE ANYTHING IS
-      # PUBLISHED. GitHub refuses a `GITHUB_TOKEN` a ref at a commit whose `.github/workflows/` differ
+      # TAG THE VERSION COMMIT OF A VERSION npm ALREADY SERVES, NOW, BEFORE THE DEFAULT BRANCH CAN
+      # MOVE ON. GitHub refuses a `GITHUB_TOKEN` a ref at a commit whose `.github/workflows/` differ
       # from the default branch's, and no `permissions:` key can grant the `workflows` permission that
       # write would need. When this file made the tag after the publish, minutes after the merge, a
       # pull request that changed a workflow file and merged in those minutes stranded the version on
-      # npm with no tag, and no later run could make one (transform 0.1.4, 2026-11-08). Here it is
-      # seconds after the merge, ahead of `pnpm install` and `Verify`, and the job outputs above
-      # publish or finalize nothing unless the tag is on the version commit when this step ends.
+      # npm with no tag, and no later run could make one (transform 0.1.4, 2026-11-08).
       #
-      # IT RUNS ONLY WHEN THIS RUN OWES A PUBLISH OR A FINALIZE: the same predicate as `is-release`
-      # without the tag term, or `finalize`. It makes the tag only when it is missing, never moves or
-      # deletes one, and reads which version and which commit from git itself, so a `promoted` step
-      # that faulted still leaves it tagging the commit the notes gate gave permission to publish.
+      # THIS STEP SERVES `finalize` ONLY, and that is why it is here and the publish's tag is not. A
+      # version that is already live has nothing left to gate: the gates below skip it, and `finalize`
+      # starts after a failed `Verify` (its `!cancelled()`), so its tag is made before `pnpm install`
+      # and `Verify` and does not wait on them. The tag of a version this run PUBLISHES is the `tag`
+      # step after the pre-publish gates, below.
       #
-      # A REFUSAL DOES NOT FAIL THIS STEP. It is written up here (why, and the one command that makes
-      # the tag with a maintainer's own credentials) and the step after the Version PR step fails the
-      # job on it, so the Version PR is still opened or refreshed on this push. Same `GH_TOKEN` as the
-      # step above, at the `contents: write` this job already holds.
-      - name: Tag the version commit before the default branch can move on
-        id: tag
-        if: ${{ (steps.notes.outputs.is-release == 'true' && steps.promoted.outputs.live != 'true') || steps.promoted.outputs.finalize == 'true' }}
+      # It makes the tag only when it is missing, never moves or deletes one, and reads which version
+      # and which commit from git itself. A REFUSAL DOES NOT FAIL THIS STEP. It is written up here
+      # (why, and the one command that makes the tag with a maintainer's own credentials) and the step
+      # after the Version PR step fails the job on it, so the Version PR is still opened or refreshed
+      # on this push. Same `GH_TOKEN` as the step above, at the `contents: write` this job already
+      # holds.
+      - name: Tag the version commit of a version npm already serves
+        id: tag-finalize
+        if: ${{ steps.promoted.outputs.finalize == 'true' }}
         env:
           PACKAGE_NAME: ${{ inputs.package-name }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -1017,8 +1025,10 @@ jobs:
       #   `Verify` has installed and built the tree, and each fails this job when it refuses. The
       #   `release` job `needs:` this one and never opts back in after a failure, so a refusal here
       #   stops the publish before anyone is asked to approve it. This job holds no `id-token: write`,
-      #   so nothing a gate runs can publish. A refused gate leaves the tag the step above made, as a
-      #   red `Verify` does: re-run this run's failed jobs once the cause is gone.
+      #   so nothing a gate runs can publish. The tag step comes after them, so a refused gate, like a
+      #   red `Verify`, leaves no tag: a cause outside the version commit is cleared by re-running this
+      #   run's failed jobs, which tags on the way through, and a cause inside it by reverting the
+      #   version commit, which leaves that version free to be proposed again.
       #
       #   NO FULL MUTATION RUN HAPPENS IN THIS FILE. One takes hours. The mutation gate reads the
       #   latest result of the caller's scheduled run (`weekly-mutation.yml`, sharded and
@@ -1135,6 +1145,45 @@ jobs:
             exit 0
           fi
           node .cosyte-release-tooling/scripts/tarball-samples.mjs --repo . --docs-dir "${DOCS_DIR}"
+      # ▶ TAG THE VERSION COMMIT ONCE EVERY PRE-PUBLISH GATE HAS PASSED, AND BEFORE ANYTHING IS
+      #   PUBLISHED.
+      #
+      #   WHY BEFORE THE PUBLISH. GitHub refuses a `GITHUB_TOKEN` a ref at a commit whose
+      #   `.github/workflows/` differ from the default branch's, and no `permissions:` key can grant
+      #   the `workflows` permission that write would need. When this file made the tag after the
+      #   publish, a pull request that changed a workflow file and merged in between stranded the
+      #   version on npm with no tag, and no later run could make one (transform 0.1.4, 2026-11-08).
+      #   So the job outputs above publish nothing unless this step SAW the tag on the version commit.
+      #
+      #   WHY AFTER THE GATES. Until this step moved here it ran straight after the notes gate, ahead
+      #   of `pnpm install`, and every gate that then refused left a `v<version>` tag on a version
+      #   that was never published (x12 0.1.18 in `Verify`, synth 0.1.15 in the docs samples gate). A
+      #   `v<version>` tag is never deleted or moved by this pipeline, so each one stayed. Here a
+      #   refusal in `Verify`, the changelog gate or any release gate skips this step (no status
+      #   function in its `if:`), and nothing is tagged.
+      #
+      #   WHAT THAT COSTS, STATED. The window in which a workflow change on the default branch can
+      #   make GitHub refuse this tag grows from seconds to the length of the gates. A refusal still
+      #   publishes nothing: `is-release` reads this step's `ready`, and the last step of this job
+      #   turns the refusal into a red run that prints the one command that makes the tag with a
+      #   maintainer's own credentials, then the re-run. That is a red run and a command, against a
+      #   stale tag that only its owner may remove. A tag can still outlive a version that never
+      #   ships when the publish job itself stops (its approval rejected, its own `Verify`, the npm
+      #   refusal), because nothing can tag after the publish and be sure to succeed.
+      #
+      #   IT RUNS ONLY WHEN THIS RUN OWES A PUBLISH: the predicate of `is-release` without the tag
+      #   term. It makes the tag only when it is missing, never moves or deletes one, and reads which
+      #   version and which commit from git itself. A REFUSAL DOES NOT FAIL THIS STEP, so the Version
+      #   PR step below still runs on this push; the last step fails the job on it. Same `GH_TOKEN` as
+      #   `tag-finalize`, at the `contents: write` this job already holds.
+      - name: Tag the version commit once the pre-publish gates have passed
+        id: tag
+        if: ${{ steps.notes.outputs.is-release == 'true' && steps.promoted.outputs.live != 'true' }}
+        env:
+          PACKAGE_NAME: ${{ inputs.package-name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node .cosyte-release-tooling/scripts/release-tag.mjs ensure --repo . --package "$PACKAGE_NAME"
       # ▶ THE NUMBERS FOR THE QUALITY PAGES, MEASURED HERE AND NOT A GATE.
       #
       #   A library's `testing-and-quality.md` and `performance.md` each carry a "Current numbers"
@@ -1272,21 +1321,24 @@ jobs:
           if [ -n "$left" ]; then
             echo "::warning title=Release credential still on disk::Could not remove:$left. A credential changesets/action wrote stays readable for the rest of this job."
           fi
-      # A RELEASE THIS RUN OWES, WHOSE TAG COULD NOT BE MADE, ENDS THE RUN RED. The tag step above
+      # A RELEASE THIS RUN OWES, WHOSE TAG COULD NOT BE MADE, ENDS THE RUN RED. Each tag step above
       # reports a refusal and exits 0, so that the Version PR step still runs on this push; this is
       # where the refusal becomes the failed `version` context it has to be. Nothing was published:
-      # `is-release` and `finalize` both read the tag step's `ready`. The way on is the command it
-      # printed, run with a maintainer's own credentials, then a re-run of this run's failed jobs,
-      # which re-runs this job, finds the tag, and starts `release` or `finalize`.
+      # `is-release` reads the `tag` step's `ready`, and `finalize` the `tag-finalize` step's. The
+      # way on is the command it printed, run with a maintainer's own credentials, then a re-run of
+      # this run's failed jobs, which re-runs this job, finds the tag, and starts `release` or
+      # `finalize`.
       #
-      # `steps.tag.outcome == 'success'` is the step having RUN and exited 0, so a run that owed
-      # nothing (the tag step skipped) passes here, and a tag step that crashed has already failed
+      # `steps.<id>.outcome == 'success'` is the step having RUN and exited 0, so a run that owed
+      # nothing (both tag steps skipped) passes here, and a tag step that crashed has already failed
       # the job. No status function: after any earlier failure this is skipped like every other step.
+      # The two tag steps never both run: `tag` needs a version npm does not serve, and
+      # `tag-finalize` one it does, so each `||` below reads the one that ran.
       - name: A release this run owes must have its tag on the version commit
-        if: ${{ steps.tag.outcome == 'success' && steps.tag.outputs.ready != 'true' }}
+        if: ${{ (steps.tag.outcome == 'success' && steps.tag.outputs.ready != 'true') || (steps.tag-finalize.outcome == 'success' && steps.tag-finalize.outputs.ready != 'true') }}
         env:
-          TAG_REASON: ${{ steps.tag.outputs.reason }}
-          TAG_COMMAND: ${{ steps.tag.outputs.command }}
+          TAG_REASON: ${{ steps.tag.outputs.reason || steps.tag-finalize.outputs.reason }}
+          TAG_COMMAND: ${{ steps.tag.outputs.command || steps.tag-finalize.outputs.command }}
         shell: bash
         run: |
           echo "::error title=Release not tagged::${TAG_REASON:-The tag step did not find or make the tag on the version commit; read its log.}"

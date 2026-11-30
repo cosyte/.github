@@ -1,5 +1,5 @@
 // Tests for scripts/environment-gate.mjs, the gate that refuses a release when the calling
-// repository's `release` environment is not a proven human gate, and for the `release.yml` wiring
+// repository's `release` environment is not a proven reviewer gate, and for the `release.yml` wiring
 // that makes it one.
 //
 // WHAT THESE TESTS ARE FOR, said once so the individual cases read against it. The defect is not
@@ -35,7 +35,9 @@ import {
   hasRequiredReviewer,
   NO_PROTECTION_AT_ALL,
   normalizeRepository,
+  permissionText,
   ruleKind,
+  unreadableText,
 } from '../scripts/environment-gate.mjs';
 import {
   allSteps,
@@ -248,7 +250,25 @@ test('a `release` environment returned with an EMPTY protection set refuses, nam
   assert.ok(stdout.includes(ALL_BRANCHES_WORDING), stdout);
   assert.ok(stdout.includes(CALLER), 'the refusal must name the calling repository');
   assert.match(stdout, /NOTHING HAS BEEN PACKED AND NOTHING HAS BEEN PUBLISHED/);
-  assert.match(stdout, /::error title=The caller's release environment is not a proven human gate::/);
+  assert.match(stdout, /::error title=The caller's release environment is not a proven reviewer gate::/);
+});
+
+// WHAT THE GATE PROVES IS A REQUIRED REVIEWER, NOT WHO OR WHAT APPROVES. An approved maintainer
+// account approves the `release` environment, and a patch release may be approved by an automated
+// session working under it, so no verdict calls the gate a human one.
+test('no verdict or refusal calls the environment a human gate: it is a reviewer gate', async () => {
+  const passed = await gateAgainst({ environment: COMPLIANT, branchPolicies: MAIN_ONLY });
+  const refused = await gateAgainst({ environment: NO_PROTECTION });
+  const texts = [
+    passed.stdout,
+    refused.stdout,
+    permissionText(CALLER, 'release', 'HTTP 403'),
+    unreadableText(CALLER, 'release', 'HTTP 502'),
+  ];
+  for (const text of texts) {
+    assert.doesNotMatch(text, /human/i, text);
+    assert.match(text, /reviewer gate/, text);
+  }
 });
 
 // THE POINT OF AC4, AND THE ONE ASSERTION THAT CANNOT BE MADE BY READING EITHER CASE ALONE. An
@@ -2370,11 +2390,11 @@ test('AC9: no packing, registry authentication or publishing is reachable past a
   assert.match(finalize.keys.if, /needs\.version\.outputs\.is-release != 'true'/);
   assert.equal(
     workflow.byId.version.blocks.outputs.finalize,
-    "${{ steps.promoted.outputs.finalize == 'true' && steps.tag.outputs.ready == 'true' }}",
+    "${{ steps.promoted.outputs.finalize == 'true' && steps.tag-finalize.outputs.ready == 'true' }}",
   );
   const versionSteps = workflow.byId.version.steps;
   const gateStep = versionSteps.find(isGate);
-  for (const id of ['promoted', 'tag']) {
+  for (const id of ['promoted', 'tag-finalize', 'tag']) {
     const writer = versionSteps.find((step) => step.fields.id === id);
     assert.ok(writer && gateStep, `the ${id} step and the gate must both be in the version job`);
     assert.ok(writer.index > gateStep.index, `the ${id} step, which \`finalize\` reads, must run below the protection gate`);

@@ -252,6 +252,57 @@ test("a legacy manifest with only main falls back to a CJS probe", () => {
   assert.deepEqual(entryPointProbes({ module: "./index.mjs", main: "./index.cjs" }), { esm: true, cjs: true });
 });
 
+// A CONDITIONAL MAP WITH ONLY `types` AND `default` IS A REAL ENTRY POINT, and `@cosyte/dates`
+// ships exactly that shape. `default` is the condition every resolver falls back to, `import()`
+// included, so it is probed with `import()`, which loads an ESM or a CJS target alike. It is not
+// probed with `require()`: an ESM target with top-level await cannot be required, and calling that a
+// defect would be a false red.
+test("an exports map with only types and default is probed with import, never require", () => {
+  const dates = {
+    type: "module",
+    exports: { ".": { types: "./dist/index.d.ts", default: "./dist/index.js" }, "./package.json": "./package.json" },
+  };
+  assert.deepEqual(entryPointProbes(dates), { esm: true, cjs: false });
+  assert.deepEqual(entryPointProbes({ exports: { ".": { types: "./i.d.ts", default: "./i.cjs" } } }), { esm: true, cjs: false });
+  assert.deepEqual(
+    entryPointProbes({ exports: { ".": { require: "./i.cjs", default: "./i.mjs" } } }),
+    { esm: true, cjs: true },
+    "a declared require is still probed beside the default",
+  );
+  assert.deepEqual(entryPointProbes({ exports: { ".": { types: "./i.d.ts" } } }), { esm: false, cjs: false }, "types alone loads nothing");
+});
+
+test("a types and default package whose entry point throws is a failure, not an unprobed pass", async () => {
+  const { mkdtemp, mkdir, writeFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const room = await mkdtemp(join(tmpdir(), "cosyte-probe-default-"));
+  try {
+    const pkgDir = join(room, "node_modules", "@cosyte", "probe-default");
+    await mkdir(join(pkgDir, "dist"), { recursive: true });
+    await writeFile(
+      join(pkgDir, "package.json"),
+      JSON.stringify({
+        name: "@cosyte/probe-default",
+        version: "0.0.0",
+        type: "module",
+        exports: { ".": { types: "./dist/index.d.ts", default: "./dist/index.js" } },
+      }),
+    );
+    await writeFile(join(pkgDir, "dist", "index.js"), 'throw new Error("entry point refused to load");\n');
+    const broken = await probeEntryPoints({ dir: room, name: "@cosyte/probe-default" });
+    assert.deepEqual(broken.probed, ["esm"], "the default entry point must be probed");
+    assert.equal(broken.failures.length, 1, broken.failures.join("; "));
+    assert.match(broken.failures[0], /^ESM entry point failed to load/);
+
+    await writeFile(join(pkgDir, "dist", "index.js"), "export const loaded = true;\n");
+    const fixed = await probeEntryPoints({ dir: room, name: "@cosyte/probe-default" });
+    assert.deepEqual([fixed.probed, fixed.failures], [["esm"], []]);
+  } finally {
+    await rm(room, { recursive: true, force: true });
+  }
+});
+
 test("a manifest declaring no entry point at all is probed for neither", () => {
   assert.deepEqual(entryPointProbes({}), { esm: false, cjs: false });
   assert.deepEqual(entryPointProbes({ bin: { x: "./x.mjs" } }), { esm: false, cjs: false });

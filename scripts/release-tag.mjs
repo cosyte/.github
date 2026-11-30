@@ -29,9 +29,10 @@
 // refused with the 403 above. The next run's `finalize` job made the same call and got the same
 // answer, and so would every later run: nothing that holds a `GITHUB_TOKEN` could ever tag it.
 //
-// SO THE TAG COMES FIRST. The `version` job runs this within seconds of the merge, right after the
-// notes gate, and nothing is published unless it has made `v<version>` on the version commit or found
-// it there. Every GitHub release is then created at that existing tag with no `target_commitish`
+// SO THE TAG COMES BEFORE THE PUBLISH. The `version` job runs this once `Verify` and the pre-publish
+// gates have passed, before the approval, so a gate that refuses leaves no tag; for a version npm
+// already serves, which `finalize` releases, it runs right after the notes gate. Nothing is published
+// or finalized unless it has made `v<version>` on the version commit or found it there. Every GitHub release is then created at that existing tag with no `target_commitish`
 // (`github-release.mjs`), which GitHub allows whatever the default branch's workflow files have
 // become since. If GitHub refuses the tag here too, because the default branch has already moved on,
 // nothing has been published, and the run says exactly why and which command makes the tag with a

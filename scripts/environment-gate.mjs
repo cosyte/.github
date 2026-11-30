@@ -156,9 +156,9 @@ export function ruleKind(value) {
  * Whether the environment requires at least one reviewer.
  *
  * The rule being absent, and the rule being present with an empty reviewer list, are the same
- * answer: no human is required. Anything this cannot positively read as "at least one reviewer is
+ * answer: no reviewer is required. Anything this cannot positively read as "at least one reviewer is
  * required" is a refusal, because the whole point of the phase is to stop accepting an unproven
- * claim about a human gate.
+ * claim about a reviewer gate.
  *
  * @param {any} environment the `Get an environment` payload
  */
@@ -468,7 +468,7 @@ export async function checkEnvironment({
         trace,
         message:
           `${repository} requires at least one reviewer on environment \`${environmentName}\` and limits its ` +
-          `deployment branch policy to the default branch \`${defaultBranch}\`. The human gate on this publish is ` +
+          `deployment branch policy to the default branch \`${defaultBranch}\`. The reviewer gate on this publish is ` +
           `real, not asserted.`,
       };
     }
@@ -539,7 +539,7 @@ export function refusalText(repository, environmentName, missing) {
 export function permissionText(repository, environmentName, detail) {
   return (
     `Refusing to release from ${repository}: this run's token is not permitted to read that repository's ` +
-    `\`${environmentName}\` environment configuration, so the human gate on this publish cannot be proved. ` +
+    `\`${environmentName}\` environment configuration, so the reviewer gate on this publish cannot be proved. ` +
     `The read that was refused: ${detail}.\n` +
     `The permission this read requires is \`actions: read\`, and the place to grant it is ${repository}'s OWN ` +
     `calling job, because a called workflow's token can only be equal to or more restrictive than its caller's:\n` +
@@ -569,7 +569,7 @@ export function permissionText(repository, environmentName, detail) {
 export function unreadableText(repository, environmentName, detail) {
   return (
     `Refusing to release from ${repository}: its \`${environmentName}\` environment configuration could not be ` +
-    `read, so the human gate on this publish cannot be proved. The reason: ${detail}.\n` +
+    `read, so the reviewer gate on this publish cannot be proved. The reason: ${detail}.\n` +
     `A read that does not answer is not a protection rule that is there. Re-run this workflow once the API answers ` +
     `again. NOTHING HAS BEEN PACKED AND NOTHING HAS BEEN PUBLISHED by this run.`
   );
@@ -659,7 +659,7 @@ export async function main(argv, { env = process.env, fetchImpl = globalThis.fet
   out(`verdict: ${result.verdict}\n${result.message}\n`);
   if (result.failing) {
     out(
-      `::error title=The caller's release environment is not a proven human gate::` +
+      `::error title=The caller's release environment is not a proven reviewer gate::` +
         `${result.message.split('\n')[0]}\n`,
     );
   }
