@@ -34,6 +34,14 @@ so the next change to this file moves those lines under a heading with that name
   messages in `scripts/environment-gate.mjs`, and the name of its step in `release.yml`. What the
   gate checks, its verdicts and its exit codes are unchanged. No input, default, job id, output,
   secret or permission changed. Act on: nothing, unless something matches the old error title.
+- The entry point probe (`entryPointProbes` in `scripts/install-check.mjs`, run by the package
+  checks, `run-package-checks`, and by the post-publish install gate) loads a package whose
+  `exports` root declares `default` with `import()`. Before, it probed only a declared `import` or
+  `require`, so a map holding only `types` and `default` had no entry point loaded, and the check
+  passed having asserted nothing beyond the install. A `require` probe still needs a declared
+  `require`. No input, default, job id, output, secret or permission changed. Act on: nothing. A
+  package of that shape whose entry point fails to load now fails the package checks before the
+  publish, and the install gate after it.
 
 ## workflows-2026-11-28-ee3e8abed802
 
