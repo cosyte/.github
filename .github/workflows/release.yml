@@ -715,7 +715,7 @@ jobs:
       # It runs on the runner's preinstalled Node rather than after `actions/setup-node`, deliberately:
       # `setup-node` is the step that writes the registry `.npmrc`, and the gate has to precede
       # everything that authenticates to a registry. The script is Node built-ins only.
-      - name: The caller's release environment must be a proven human gate
+      - name: The caller's release environment must be a proven reviewer gate
         env:
           # `GH_TOKEN`, NOT `GITHUB_TOKEN`, and the name is load-bearing in this file. `GITHUB_TOKEN`
           # here means one thing, asserted by `test/release-notes.test.mjs`: the credential

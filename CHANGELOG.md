@@ -29,6 +29,11 @@ so the next change to this file moves those lines under a heading with that name
   that makes the tag, as before. No input, default, job id, output name, secret or permission
   changed. Act on: nothing. A release whose gates refused is re-run, or its version commit reverted,
   with no stale tag to report.
+- The release environment gate says "reviewer gate" where it said "human gate": the error title
+  (`The caller's release environment is not a proven reviewer gate`), the three refusal and pass
+  messages in `scripts/environment-gate.mjs`, and the name of its step in `release.yml`. What the
+  gate checks, its verdicts and its exit codes are unchanged. No input, default, job id, output,
+  secret or permission changed. Act on: nothing, unless something matches the old error title.
 
 ## workflows-2026-11-28-ee3e8abed802
 
