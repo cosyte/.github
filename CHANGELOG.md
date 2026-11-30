@@ -17,6 +17,10 @@ so the next change to this file moves those lines under a heading with that name
 
 ## Unreleased
 
+## workflows-2026-11-28-ee3e8abed802
+
+2026-11-28. Act on: nothing, against `workflows-2026-11-28-993cd5ea4138`.
+
 - The docs samples gate (`run-tarball-samples`, `scripts/tarball-samples.mjs`) installs every peer
   that the package's `peerDependenciesMeta` marks optional, by its `peerDependencies` range, in the
   same `npm install` as the tarball, with the same flags (`--ignore-scripts` among them) and the
@@ -25,38 +29,48 @@ so the next change to this file moves those lines under a heading with that name
   registry cannot resolve, or whose name is not a package name, now refuses the input (exit 2). A
   sample importing a package the manifest neither depends on nor names as a peer still fails.
   `installTarball` in `scripts/prepublish-check.mjs` takes an optional `packages` list; its other
-  caller passes none and is unchanged. No input, default, job id, secret or permission changed.
-  Act on: nothing. A caller whose samples import an optional peer can now turn
+  caller passes none and is unchanged. No input, default, job id, secret or permission changed
+  (#137). Act on: nothing. A caller whose samples import an optional peer can now turn
   `run-tarball-samples` on.
-- A registry specifier (`isRegistrySpecifier` in `scripts/install-check.mjs`) is now matched
-  against an allow-list: a semver range, a dist-tag, or an `npm:` alias of one. Before, only a
-  spec carrying `:` or `/` was refused, so `.`, `..`, `~` and a name ending in `.tgz`, `.tar` or
-  `.tar.gz`, each of which npm installs from a local path, passed as registry specifiers. The
-  install gate and the package checks (`run-package-checks`) now report such a spec in
-  `dependencies`, `peerDependencies` or `optionalDependencies` as `non-registry-specifier`, and the
-  docs samples gate refuses it in an optional peer with exit 2. No input, default, job id, secret
-  or permission changed. Act on: nothing, unless a manifest names a local path that way; such a
-  package never installed from the registry for a reader.
+- A registry specifier (`isRegistrySpecifier` in `scripts/install-check.mjs`) is now matched against
+  an allow-list: a semver range, a dist-tag, or an `npm:` alias of one. Before, only a spec carrying
+  `:` or `/` was refused, so `.`, `..`, `~` and a name ending in `.tgz`, `.tar` or `.tar.gz`, each
+  of which npm installs from a local path, passed as registry specifiers. The install gate and the
+  package checks (`run-package-checks`) now report such a spec in `dependencies`, `peerDependencies`
+  or `optionalDependencies` as `non-registry-specifier`, and the docs samples gate refuses it in an
+  optional peer with exit 2. No input, default, job id, secret or permission changed (#137). Act on:
+  nothing, unless a manifest names a local path that way; such a package never installed from the
+  registry for a reader.
+
+## workflows-2026-11-28-993cd5ea4138
+
+2026-11-28. Act on: nothing, against `workflows-2026-11-28-7c78d80b7efb`.
+
 - `release.yml` fills the "Current numbers" sections of a library's `testing-and-quality.md` and
   `performance.md` at release, from what that release run measured, before the caller's
   `pack-docs-cmd` packs the docs, so the docs archive on the GitHub release carries them
-  (`scripts/quality-numbers.mjs`, README.md, "The quality pages' current numbers"). The `version` job
-  gains the step "Measure the numbers for the quality pages" after the four gates, on release runs
-  only: it runs the caller's `test:coverage` once, where one exists, bounded at 15 minutes, and its
-  bound grows from 60 to 75 minutes to match. It gains the job output `quality-numbers-b64`. The
+  (`scripts/quality-numbers.mjs`, README.md, "The quality pages' current numbers"). The `version`
+  job gains the step "Measure the numbers for the quality pages" after the four gates, on release
+  runs only: it runs the caller's `test:coverage` once, where one exists, bounded at 15 minutes, and
+  its bound grows from 60 to 75 minutes to match. It gains the job output `quality-numbers-b64`. The
   mutation gate writes the run it judged to `MUTATION_GATE_RECORD`; its verdicts and exit codes are
-  unchanged. The three release steps run the fill before the pack, on the pages under the `docs-dir` input. Nothing published to npm changes,
-  and nothing about when: the fill runs after the publish. A page with nothing measured for it, a
-  missing page, and a section holding more than the placeholder are left alone and named in the log;
-  no step can fail on any of it. No input, default, job id, secret or permission changed. Act on:
-  nothing. A caller that fills a section in its own `pack-docs-cmd` keeps working: it finds the
-  placeholder wherever this filled nothing.
+  unchanged. The three release steps run the fill before the pack, on the pages under the `docs-dir`
+  input. Nothing published to npm changes, and nothing about when: the fill runs after the publish.
+  A page with nothing measured for it, a missing page, and a section holding more than the
+  placeholder are left alone and named in the log; no step can fail on any of it. No input, default,
+  job id, secret or permission changed (#136). Act on: nothing. A caller that fills a section in its
+  own `pack-docs-cmd` keeps working: it finds the placeholder wherever this filled nothing.
+
+## workflows-2026-11-28-7c78d80b7efb
+
+2026-11-28. Act on: nothing, against `workflows-2026-11-28-a7d6ffa68367`.
+
 - Comments, and two message strings in `scripts/install-check.mjs`: no count or list of the
   repositories that call these workflows, and no internal reference such as a decision record
-  number. `publish-reference.yml`, `release.yml` and `drift-check.yml` change in comment lines
-  only. The install gate's error annotation and job summary still say the publish is permanent and
-  must not be re-run, without the record number. No step, input, default, job id, output, secret or
-  permission changed. Act on: nothing.
+  number. `publish-reference.yml`, `release.yml` and `drift-check.yml` change in comment lines only.
+  The install gate's error annotation and job summary still say the publish is permanent and must
+  not be re-run, without the record number. No step, input, default, job id, output, secret or
+  permission changed (#132). Act on: nothing.
 
 ## workflows-2026-11-28-a7d6ffa68367
 
