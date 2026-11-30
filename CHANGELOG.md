@@ -17,6 +17,19 @@ so the next change to this file moves those lines under a heading with that name
 
 ## Unreleased
 
+- `release.yml` tags the version commit of a publish after `Verify`, the changelog gate and the four
+  release gates, and still before the approval and the publish. Before, the `version` job tagged it
+  straight after the notes gate, so a gate that then refused left a `v<version>` tag on a version
+  that was never published. The tag step keeps its id, `tag`, and its `if:` drops the finalize term.
+  A new step, `tag-finalize`, tags a version npm already serves for the `finalize` job, where the
+  old step was, before `pnpm install`; the `finalize` output now reads its `ready`. The last step of
+  the `version` job fails on a refusal from either. A workflow change merged to a caller's default
+  branch while `Verify` and the gates run now makes GitHub refuse the tag, where before only one
+  merged in the seconds before it did; that run publishes nothing, ends red and prints the command
+  that makes the tag, as before. No input, default, job id, output name, secret or permission
+  changed. Act on: nothing. A release whose gates refused is re-run, or its version commit reverted,
+  with no stale tag to report.
+
 ## workflows-2026-11-28-ee3e8abed802
 
 2026-11-28. Act on: nothing, against `workflows-2026-11-28-993cd5ea4138`.

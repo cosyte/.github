@@ -20,7 +20,8 @@
 //   run's finalize, still ends with the tag on the version commit and the release at that tag;
 //   main moving before the tag can be made publishes nothing, and says exactly what to run;
 //   a run on a later commit never publishes the version, and never tags any commit but the version
-//   commit.
+//   commit;
+//   a pre-publish gate that refuses leaves no tag, because the tag step comes after every gate.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -42,7 +43,7 @@ import {
   tagCommand,
   workflowFilesSince,
 } from '../scripts/release-tag.mjs';
-import { parseWorkflow, readWorkflow } from './workflow-reader.mjs';
+import { parseWorkflow, readWorkflow, STATUS_CHECK_FUNCTION } from './workflow-reader.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WORKFLOW = resolve(HERE, '../.github/workflows/release.yml');
@@ -528,10 +529,14 @@ const finalCheck = () => JOBS.version.steps.find((step) => /steps\.tag\.outputs\
 
 /**
  * One run of the version job against the caller checkout at `sha`, through the real scripts and the
- * real expressions: the notes gate, the `promoted` step, the tag step when its `if:` says so, the job
+ * real expressions: the notes gate, the `promoted` step, each tag step when its `if:` says so, the job
  * outputs, and whether the run's last step fails it.
+ *
+ * `refusedAt` names a step of the version job that fails on this run (a gate that refuses). Every
+ * step after it whose `if:` holds no status function is skipped, as the runner skips it, so whether
+ * a tag is made then depends on where the tag steps really sit in `release.yml`.
  */
-async function versionJob(caller, github, sha) {
+async function versionJob(caller, github, sha, { refusedAt = null } = {}) {
   checkoutAt(caller, github, sha);
   const env = { GH_TOKEN: 'ghs_test_token_not_a_credential', GITHUB_REPOSITORY: REPOSITORY, GITHUB_API_URL: API, GITHUB_SHA: sha };
   const notesDir = tempDir('release-tag-notes-');
@@ -548,15 +553,28 @@ async function versionJob(caller, github, sha) {
   const context = {};
   for (const [key, value] of Object.entries(notes)) context[`steps.notes.outputs.${key}`] = value;
   for (const [key, value] of Object.entries(promoted.outputs)) context[`steps.promoted.outputs.${key}`] = value;
-  let tag = null;
-  if (evaluate(versionStep('tag').fields.if, context) === 'true') {
-    tag = await runScript(releaseTag, ['ensure', '--repo', caller.dir, '--package', PKG], { env, fetchImpl: github.fetch });
-    assert.equal(tag.code, 0, 'a refusal is reported, and the step itself exits 0');
-    context['steps.tag.outcome'] = 'success';
-    for (const [key, value] of Object.entries(tag.outputs)) context[`steps.tag.outputs.${key}`] = value;
-  } else {
-    context['steps.tag.outcome'] = 'skipped';
+  let stoppedAt = Infinity;
+  if (refusedAt !== null) {
+    const refused = JOBS.version.steps.find((step) => step.label === refusedAt);
+    assert.ok(refused, `the version job has no step named "${refusedAt}"`);
+    stoppedAt = refused.index;
   }
+  const reached = (step) => step.index < stoppedAt || STATUS_CHECK_FUNCTION.test(step.fields.if ?? '');
+  /** @type {Record<string, any>} */
+  const tags = {};
+  for (const id of ['tag-finalize', 'tag']) {
+    const step = versionStep(id);
+    if (step && reached(step) && evaluate(step.fields.if, context) === 'true') {
+      const made = await runScript(releaseTag, ['ensure', '--repo', caller.dir, '--package', PKG], { env, fetchImpl: github.fetch });
+      assert.equal(made.code, 0, 'a refusal is reported, and the step itself exits 0');
+      context[`steps.${id}.outcome`] = 'success';
+      for (const [key, value] of Object.entries(made.outputs)) context[`steps.${id}.outputs.${key}`] = value;
+      tags[id] = made;
+    } else {
+      context[`steps.${id}.outcome`] = 'skipped';
+    }
+  }
+  const tag = tags.tag ?? tags['tag-finalize'] ?? null;
   const job = {};
   for (const [key, expression] of Object.entries(JOBS.version.blocks.outputs)) {
     if (/steps\.notes-transfer/.test(expression)) continue;
@@ -564,7 +582,7 @@ async function versionJob(caller, github, sha) {
       ? context[expression.slice(4, -3)] ?? ''
       : evaluate(expression, context);
   }
-  const red = evaluate(finalCheck().fields.if, context) === 'true';
+  const red = refusedAt !== null || evaluate(finalCheck().fields.if, context) === 'true';
   const needs = Object.fromEntries(Object.entries(job).map(([key, value]) => [`needs.version.outputs.${key}`, value]));
   // The bytes the version job carries to the release job (`release-notes-b64`), when it wrote any.
   let carried = null;
@@ -788,6 +806,75 @@ test('A LATER COMMIT NEVER PUBLISHES THE VERSION, AND NEVER TAGS ANY COMMIT BUT 
     assert.equal(catchUp.tag?.outputs.outcome, 'created');
     assert.equal(github.tags.get('v0.1.4'), caller.version);
     assert.equal(catchUp.finalize, true);
+  } finally {
+    rmSync(caller.dir, { recursive: true, force: true });
+  }
+});
+
+test('A PRE-PUBLISH GATE THAT REFUSES LEAVES NO TAG: the publish is tagged after every gate, and a re-run tags it', async () => {
+  // Where the step sits is the whole fix, so it is read from the workflow rather than assumed: after
+  // `Verify`, the changelog gate and every release gate, and before the Version PR step, with no
+  // status function in its `if:`, so a step that failed above it skips it.
+  const steps = JOBS.version.steps;
+  const tag = versionStep('tag');
+  assert.ok(tag, 'the version job tags the version commit of a publish');
+  const gates = steps.filter(
+    (step) =>
+      step.label === 'Verify' ||
+      step.label === 'The changelog must carry a section for the version being released' ||
+      step.label.startsWith('Release gate, '),
+  );
+  assert.ok(gates.length >= 6, `Verify, the changelog gate and the four release gates, found ${gates.length}`);
+  for (const gate of gates) assert.ok(gate.index < tag.index, `"${gate.label}" must run before the tag step`);
+  assert.ok(tag.index < versionStep('changesets').index, 'and the tag step runs before the Version PR step');
+  assert.doesNotMatch(tag.fields.if, STATUS_CHECK_FUNCTION, 'a failed step above it must skip it');
+
+  // synth 0.1.15 stopped in the docs samples gate, and x12 0.1.18 in `Verify`. Neither may leave
+  // `v0.1.4` behind.
+  for (const refusedAt of ['Verify', 'Release gate, the docs samples against the packed tarball']) {
+    const caller = makeCaller();
+    const github = new FakeGitHub(caller);
+    try {
+      const stopped = await versionJob(caller, github, caller.version, { refusedAt });
+      assert.equal(stopped.notes['is-release'], 'true', 'the notes gate would have published it');
+      assert.equal(github.tags.has('v0.1.4'), false, `a refusal in "${refusedAt}" leaves no tag on a version never published`);
+      assert.deepEqual([stopped.job['is-release'], stopped.release, stopped.finalize, stopped.red], ['false', false, false, true]);
+      assert.equal(github.npm.has('0.1.4'), false);
+
+      // The cause was outside the version commit and is gone: a re-run of the failed jobs tags the
+      // version commit on the way through and publishes from it.
+      const rerun = await versionJob(caller, github, caller.version);
+      assert.equal(rerun.tag?.outputs.outcome, 'created');
+      assert.equal(github.tags.get('v0.1.4'), caller.version);
+      assert.deepEqual([rerun.job['is-release'], rerun.release, rerun.red], ['true', true, false]);
+    } finally {
+      rmSync(caller.dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('A VERSION npm ALREADY SERVES IS TAGGED BEFORE THE INSTALL, so a red Verify does not hold up its finalize', async () => {
+  const finalizeTag = versionStep('tag-finalize');
+  assert.ok(finalizeTag, 'the version job tags the version commit of a version owed its finalize');
+  const install = JOBS.version.steps.find((step) => /pnpm install --frozen-lockfile/.test(step.body));
+  assert.ok(finalizeTag.index < install.index, 'before `pnpm install` and `Verify`');
+
+  const caller = makeCaller();
+  const github = new FakeGitHub(caller);
+  try {
+    // Published by its own run, whose release step never finished, and untagged; main then moved on
+    // with a change that leaves the workflow files alone, and that later commit's `Verify` is red.
+    github.publish('0.1.4');
+    caller.git('checkout', '-q', 'main');
+    writeFileSync(join(caller.dir, 'README.md'), 'a later change\n');
+    caller.git('add', '-A');
+    caller.git('commit', '-qm', 'docs: a later change');
+    const later = caller.git('rev-parse', 'HEAD');
+
+    const run = await versionJob(caller, github, later, { refusedAt: 'Verify' });
+    assert.equal(run.tag?.outputs.outcome, 'created', 'tagged before the install, so the red Verify did not skip it');
+    assert.equal(github.tags.get('v0.1.4'), caller.version, 'on the version commit, never the later one');
+    assert.deepEqual([run.job.finalize, run.finalize, run.release], ['true', true, false], 'finalize still starts');
   } finally {
     rmSync(caller.dir, { recursive: true, force: true });
   }

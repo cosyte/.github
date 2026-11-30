@@ -2370,11 +2370,11 @@ test('AC9: no packing, registry authentication or publishing is reachable past a
   assert.match(finalize.keys.if, /needs\.version\.outputs\.is-release != 'true'/);
   assert.equal(
     workflow.byId.version.blocks.outputs.finalize,
-    "${{ steps.promoted.outputs.finalize == 'true' && steps.tag.outputs.ready == 'true' }}",
+    "${{ steps.promoted.outputs.finalize == 'true' && steps.tag-finalize.outputs.ready == 'true' }}",
   );
   const versionSteps = workflow.byId.version.steps;
   const gateStep = versionSteps.find(isGate);
-  for (const id of ['promoted', 'tag']) {
+  for (const id of ['promoted', 'tag-finalize', 'tag']) {
     const writer = versionSteps.find((step) => step.fields.id === id);
     assert.ok(writer && gateStep, `the ${id} step and the gate must both be in the version job`);
     assert.ok(writer.index > gateStep.index, `the ${id} step, which \`finalize\` reads, must run below the protection gate`);
