@@ -8,8 +8,8 @@ This policy covers our 14 open-source libraries and Pathways:
   `@cosyte/ccda`, `@cosyte/x12`, `@cosyte/ncpdp`, `@cosyte/astm`, and `@cosyte/dicom`;
 - 6 libraries built on them: `@cosyte/terminology`, `@cosyte/transform`, `@cosyte/deid`,
   `@cosyte/synth`, `@cosyte/dates`, and `@cosyte/cli`;
-- each library on its current release line: transform and deid on the 0.2 line, and the others on
-  the 0.1 line;
+- each library on its current release line: synth on the 0.1 line, astm, transform, and dates on
+  the 0.3 line, and the others on the 0.2 line;
 - [Pathways](https://github.com/cosyte/pathways), our integration engine, released on the 0.0 line
   and still in development;
 - the shared build, lint, and test tooling they use, in
@@ -39,10 +39,11 @@ fix, and release. We credit you in the advisory unless you would rather stay ano
 
 <!-- catalog:lines:start: test/package-lists.mjs checks these lines against the package catalog. -->
 
-- **The 14 libraries:** each library's current release line is supported: `@cosyte/transform` and
-  `@cosyte/deid` on the 0.2 line, and the others on the 0.1 line. We release each fix as a new
-  version on a library's current line, so upgrade to its latest release to get it. Earlier lines,
-  the 0.0.x releases included, are not supported and get no fixes.
+- **The 14 libraries:** each library's current release line is supported: `@cosyte/synth` on
+  the 0.1 line, `@cosyte/astm`, `@cosyte/transform`, and `@cosyte/dates` on the 0.3 line, and the
+  others on the 0.2 line. We release each fix as a new version on a library's current line, so
+  upgrade to its latest release to get it. Earlier lines, the 0.0.x releases included, are not
+  supported and get no fixes.
 - **Pathways:** released on the 0.0 line. We release each fix as a new version on that line, so
   upgrade to the latest release to get it.
 
