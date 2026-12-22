@@ -21,8 +21,8 @@ public.
 
 We publish 14 libraries: one for each of 8 standards (HL7 v2, MLLP, FHIR, C-CDA, X12, NCPDP, ASTM,
 and DICOM) and 6 built on them (terminology, transform, deid, synth, dates, and cli). They are
-written in TypeScript and published to npm, each on its current release line: transform and deid on
-the 0.2 line, and the others on the 0.1 line. [Pathways](https://github.com/cosyte/pathways) is our
+written in TypeScript and published to npm, each on its current release line: synth on the
+0.1 line, astm, transform, and dates on the 0.3 line, and the others on the 0.2 line. [Pathways](https://github.com/cosyte/pathways) is our
 integration engine, built on these libraries: released on npm on the 0.0 line, and still in
 development.
 
