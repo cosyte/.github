@@ -371,13 +371,14 @@ jobs:
   # are not the ones a ruleset was written against, so on its own a failure here could block nothing:
   # `verify` is what makes it block. The setup steps are those of `checks`, whose comments explain them.
   coverage:
+    if: ${{ false }} # TRIAL, NOT TO BE MERGED: the coverage job is skipped
     strategy:
       fail-fast: false
       matrix:
         node: ${{ fromJSON(inputs.node-versions) }}
         os: ${{ fromJSON(inputs.os) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 1 # TRIAL, NOT TO BE MERGED: every coverage leg runs out of time
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: ${{ inputs.working-directory }}
