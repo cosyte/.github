@@ -162,7 +162,7 @@ export function scalingGateOptions() {
     parse: splitLines,
     weigh: (rows) => rows.length,
     count: { n: 5000, generate: (i) => syntheticLines(i, 8) },
-    size: { inputs: 32, size: 1000, generate: (i, size) => syntheticLines(i, size) },
+    size: { inputs: 48, size: 1000, generate: (i, size) => syntheticLines(i, size) },
   };
 }
 
