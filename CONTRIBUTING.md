@@ -7,8 +7,8 @@ for each of 8 standards (`@cosyte/hl7`, `@cosyte/mllp`, `@cosyte/fhir`,
 `@cosyte/ccda`, `@cosyte/x12`, `@cosyte/ncpdp`, `@cosyte/astm`, and
 `@cosyte/dicom`) and 6 built on them (`@cosyte/terminology`, `@cosyte/transform`,
 `@cosyte/deid`, `@cosyte/synth`, `@cosyte/dates`, and `@cosyte/cli`), each on its
-current release line: transform and deid on the 0.2 line, and the others on the
-0.1 line. It covers [Pathways](https://github.com/cosyte/pathways), our integration
+current release line: synth on the 0.1 line, astm, transform, and dates on the
+0.3 line, and the others on the 0.2 line. It covers [Pathways](https://github.com/cosyte/pathways), our integration
 engine, too: released on the 0.0 line, and still in development. They get better
 when real integration teams surface the vendor quirks they hit in production, and a
 bug report with a reproducing fixture is one of the most valuable things you can
