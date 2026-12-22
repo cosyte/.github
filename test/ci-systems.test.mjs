@@ -131,7 +131,7 @@ test('the new inputs come after every existing one, and each is off or inert by 
 });
 
 test('bun and deno are added after the existing jobs, each behind its own input, and nothing depends on them', () => {
-  assert.deepEqual(jobIds(CI), ['verify', 'prepublish', 'actionlint', 'bun', 'deno', 'coverage-ratchet', 'mutation', 'scaling-gate', 'bench-compare']);
+  assert.deepEqual(jobIds(CI), ['checks', 'coverage', 'verify', 'prepublish', 'actionlint', 'bun', 'deno', 'coverage-ratchet', 'mutation', 'scaling-gate', 'bench-compare']);
   assert.deepEqual(jobKeys(CI, 'bun').slice(0, 3), [
     '    if: ${{ inputs.run-bun }}',
     '    runs-on: ubuntu-latest',
@@ -144,7 +144,8 @@ test('bun and deno are added after the existing jobs, each behind its own input,
   ]);
   // A `needs:` would let a skipped or failed runtime job skip something a caller requires: README.md,
   // "What a skipped required context does to a merge".
-  assert.equal(CI.split('\n').some((line) => /^ {4}needs:/.test(line)), false);
+  // `verify` alone has one, on the two jobs whose results it reports.
+  assert.deepEqual(CI.split('\n').filter((line) => /^ {4}needs:/.test(line)), ['    needs: [checks, coverage]']);
 });
 
 test('each runtime job installs what verify installs, then runs the caller\'s own test script under that runtime', () => {
@@ -179,8 +180,8 @@ test('each runtime job installs what verify installs, then runs the caller\'s ow
 // VERIFY ON EVERY SYSTEM
 // ---------------------------------------------------------------------------
 
-test('every multi-line script in verify, bun and deno names bash, so Windows does not run it in PowerShell', () => {
-  for (const job of ['verify', 'bun', 'deno']) {
+test('every multi-line script in checks, coverage, bun and deno names bash, so Windows does not run it in PowerShell', () => {
+  for (const job of ['checks', 'coverage', 'bun', 'deno']) {
     for (const step of steps(CI, job).filter((entry) => entry.includes('run: |'))) {
       assert.match(step, /^ {8}shell: bash$/m, `${job}: ${step.split('\n')[0].trim()}`);
     }
@@ -189,8 +190,8 @@ test('every multi-line script in verify, bun and deno names bash, so Windows doe
 
 const LINE_ENDINGS = 'Check out text files with LF line endings';
 
-test('verify sets LF line endings before it checks out, on every system, from the workspace', () => {
-  const [first, second] = steps(CI, 'verify');
+test('checks sets LF line endings before it checks out, on every system, from the workspace', () => {
+  const [first, second] = steps(CI, 'checks');
   // FIRST, so the checkout reads it; with no `if:`, so every system gets the same bytes; and in the
   // workspace, because the fixture directory `working-directory` names does not exist before checkout.
   assert.equal(first, [
@@ -237,14 +238,14 @@ test('the line-ending step turns a CRLF checkout into LF, and leaves a file whos
   assert.deepEqual(checkout('before'), { 'plain.txt': CRLF, 'docs/page.md': CRLF, 'run.bat': CRLF });
 
   const bash = spawnSync('sh', ['-c', 'command -v bash'], { encoding: 'utf8' }).stdout.trim();
-  const step = spawnSync(bash, ['-c', runScript('verify', LINE_ENDINGS)], { cwd: root, env, encoding: 'utf8' });
+  const step = spawnSync(bash, ['-c', runScript('checks', LINE_ENDINGS)], { cwd: root, env, encoding: 'utf8' });
   assert.equal(step.status, 0, step.stderr);
   // After it: LF, except where the repository's own attributes ask for CRLF.
   assert.deepEqual(checkout('after'), { 'plain.txt': LF, 'docs/page.md': LF, 'run.bat': CRLF });
 });
 
 test('at the default directory, every job reads the package where it read it before the input existed', () => {
-  for (const job of ['verify', 'bun', 'deno']) {
+  for (const job of ['checks', 'coverage', 'bun', 'deno']) {
     const body = block(CI, `  ${job}:`);
     assert.deepEqual(body.slice(0, body.indexOf('    steps:')).filter((line) => /^ {4}defaults:|^ {6}run:$|^ {8}working-directory:/.test(line)), [
       '    defaults:',
@@ -411,13 +412,13 @@ test('self-check runs ci.yml itself on all three systems and both runtimes, agai
     '      run-prepublish-manifest-lint: false',
     '      run-prepublish-install: false',
   ]);
-  // The run proves something only if the fixture is a package `verify` can install and every one of
+  // The run proves something only if the fixture is a package `checks` and `coverage` can install and every one of
   // its steps calls a script the fixture defines.
   const fixture = join(REPO, 'test/fixtures/ci-caller');
   const manifest = JSON.parse(readFileSync(join(fixture, 'package.json'), 'utf8'));
   for (const script of ['typecheck', 'lint', 'format:check', 'phi-scan', 'test', 'test:coverage', 'test:properties', 'build', 'attw']) {
     assert.equal(typeof manifest.scripts[script], 'string', `the fixture defines no ${script} script`);
   }
-  assert.ok(existsSync(join(fixture, 'pnpm-lock.yaml')), 'verify installs with --frozen-lockfile');
+  assert.ok(existsSync(join(fixture, 'pnpm-lock.yaml')), 'checks and coverage install with --frozen-lockfile');
   assert.ok(existsSync(join(fixture, 'docs-content/sidebars.json')), 'check-docs-content needs docs-content/sidebars.json');
 });

@@ -143,7 +143,7 @@ test('ci.yml takes four new inputs, after every existing one, and the two switch
 });
 
 test('ci.yml adds scaling-gate and bench-compare after the existing jobs, each behind its own input, beside verify', () => {
-  assert.deepEqual(jobIds(CI), ['verify', 'prepublish', 'actionlint', 'bun', 'deno', 'coverage-ratchet', 'mutation', 'scaling-gate', 'bench-compare']);
+  assert.deepEqual(jobIds(CI), ['checks', 'coverage', 'verify', 'prepublish', 'actionlint', 'bun', 'deno', 'coverage-ratchet', 'mutation', 'scaling-gate', 'bench-compare']);
   assert.deepEqual(jobKeys(CI, 'scaling-gate').slice(0, 3), [
     '    if: ${{ inputs.run-scaling-gate }}',
     '    runs-on: ubuntu-latest',
@@ -156,7 +156,8 @@ test('ci.yml adds scaling-gate and bench-compare after the existing jobs, each b
     '    timeout-minutes: 20',
   ]);
   // Beside verify, never after it, so a pull request waits for the slowest job, not their sum.
-  assert.equal(CI.split('\n').some((line) => /^ {4}needs:/.test(line)), false);
+  // `verify` alone has one, on the two jobs whose results it reports.
+  assert.deepEqual(CI.split('\n').filter((line) => /^ {4}needs:/.test(line)), ['    needs: [checks, coverage]']);
   for (const job of ['scaling-gate', 'bench-compare']) {
     assert.deepEqual(block(CI, `  ${job}:`).slice(3, 6), [
       '    defaults:',

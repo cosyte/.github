@@ -451,9 +451,9 @@ this repository has no way to edit it and no policy that can force it. Until eac
 
 ## Every system and runtime
 
-`ci.yml`'s `verify` job runs on every entry of the `os` input, and two opt-in jobs run the caller's
-test script under Bun and under Deno. A caller that passes nothing gets what it got before: `verify`
-on `ubuntu-latest`, and `bun` and `deno` skipped.
+`ci.yml`'s `verify` checks cover every entry of the `os` input, and two opt-in jobs run the caller's
+test script under Bun and under Deno. A caller that passes nothing gets `verify` on `ubuntu-latest`,
+and `bun` and `deno` skipped.
 
 ```yaml
 jobs:
@@ -467,16 +467,32 @@ jobs:
 
 | Input | Default | What it does |
 |---|---|---|
-| `os` | `'["ubuntu-latest"]'` | the systems `verify` runs on, one leg per system and Node line |
+| `os` | `'["ubuntu-latest"]'` | the systems `verify` covers, one leg per system and Node line |
 | `run-bun` | `false` | the `bun` job: install with pnpm from the lockfile, then `bun --bun run test` |
 | `bun-version` | `"1.4.4"` | the Bun the `bun` job installs |
 | `run-deno` | `false` | the `deno` job: install with pnpm from the lockfile, take `node` off PATH, then `deno task test` |
 | `deno-version` | `"2.9.8"` | the Deno the `deno` job installs |
-| `working-directory` | `"."` | where `verify`, `bun`, `deno`, `coverage-ratchet`, `mutation`, `scaling-gate` and `bench-compare` find `package.json`; `prepublish` and `actionlint` ignore it |
+| `working-directory` | `"."` | where `checks`, `coverage`, `bun`, `deno`, `coverage-ratchet`, `mutation`, `scaling-gate` and `bench-compare` find `package.json`; `prepublish` and `actionlint` ignore it |
 
 Both runtime jobs run on `ubuntu-latest` only, so each is one stable check context. A skipped job
 satisfies a required context, so require `ci / bun` or `ci / deno` only while its input is on
 ([What a skipped required context does to a merge](#what-a-skipped-required-context-does-to-a-merge)).
+
+### What `verify` waits for
+
+Two jobs do the work, side by side, on every system and Node line: `checks` (typecheck, lint, format,
+the PHI scan, the docs-content gate, `test`, build, `attw` and the ESM and CJS smoke) and `coverage`
+(`test:coverage`). `verify` then reports both, on one check per leg, so its names
+(`<caller job> / verify (<node>, <os>)`) are the ones a ruleset already requires, and a caller adds
+nothing for `checks` or `coverage`.
+
+- **`verify` is green only when both jobs succeeded on every leg.** It runs whatever they did
+  (`always()`), and a leg that failed, was canceled, ran out of time or was skipped turns it red.
+- **One red leg turns every `verify` check red**, because GitHub gives a job that `needs:` a matrix one
+  result for the whole of it. The red `checks` or `coverage` job names the leg. "Re-run failed jobs"
+  runs that leg and `verify` again, not the green legs.
+- **Each leg is three jobs instead of one.** `verify` itself takes a few seconds, always on
+  `ubuntu-latest`.
 
 ### How each runtime is made to run the suite
 
@@ -493,7 +509,7 @@ throws `process.versions` from inside a vitest worker:
   `setup-node` installed and `/usr/local/bin`.
 
 Installing stays with pnpm and the committed lockfile in both jobs, so the suite runs against the
-exact dependency tree `verify` tested.
+exact dependency tree `checks` tested.
 
 ### The proof: `self-check.yml` runs `ci.yml` itself on every system
 
@@ -510,7 +526,7 @@ stands for, and `test/ci-caller-fixture.test.mjs` shows each one failing:
 | `test` | the system is not the one `RUNNER_OS` names, or the source module does not load; it prints the runtime |
 | `build`, `attw` | `dist/` is not written, or an export target has no file, before the shared ESM and CJS smoke step loads it |
 
-So a green `systems` run shows, on each system: every shared step of `verify` (checkout, pnpm,
+So a green `systems` run shows, on each system: every shared step of `checks` and `coverage` (checkout, pnpm,
 `setup-node` and its cache, the docs-content delivery and checker, the install, each script started
 through the system's default shell, the ESM and CJS smoke step), and the real dash and PHI checkers
 from `@cosyte/script-utils` passing clean input and finding planted input.
@@ -522,13 +538,13 @@ What it found, on 2026-11-10:
   em dash", which is it failing closed, as it must. The fixture's `lint` requires that refusal on
   macOS and turns red the day the checker passes there, so the expectation cannot outlive the fix.
   Callers run the dash checker in the `gate-no-emdash` workflows, which run on `ubuntu-latest`, so
-  no caller's `verify` is affected unless its own `lint` runs the checker.
-- **Windows checks out CRLF unless told otherwise, so `verify` tells it.** With the fixture's eol
+  no caller's `checks` job is affected unless its own `lint` runs the checker.
+- **Windows checks out CRLF unless told otherwise, so `checks` and `coverage` tell it.** With the fixture's eol
   left unspecified (its own `.gitattributes` says `* text=auto !eol`), `actions/checkout` on
   `windows-latest` (image windows-2025-vs2026, git 2.56.0.windows.4) wrote all eleven of its files
   with CRLF line endings, and `format:check` failed on each one on Node 22, 24 and 26, while the
-  `ubuntu-latest` and `macos-latest` legs of the same run checked them out LF. So `verify`'s
-  first step, before the checkout, sets `core.autocrlf false` and `core.eol lf` on every system:
+  `ubuntu-latest` and `macos-latest` legs of the same run checked them out LF. So the
+  first step of both jobs, before the checkout, sets `core.autocrlf false` and `core.eol lf` on every system:
   with it, the same legs check the same files out LF and pass. A file whose eol a repository's
   `.gitattributes` sets keeps that setting, since an eol attribute overrides both. That is also
   why the first runs here saw LF: this repository's root `.gitattributes` says
@@ -840,11 +856,12 @@ could not run. That is a requirement of THIS GATE and not Docusaurus's default: 
 absence is no finding at all: `release.yml` asserts nothing about docs-content filenames, and a repo
 using Docusaurus's `index.md` convention builds fine.
 
-**Where it runs, and why there.** Two steps inside the `verify` job, which is the only job in
-`ci.yml` with no job-level `if:` and no `needs:`. Both halves of that matter and both are measured
-rather than assumed: a new JOB would emit a new status check context, and this repository cannot
-edit any caller's branch protection to require it, so a failure there would leave a caller's
-required set green; and a job skipped by a conditional **satisfies** its required context (see
+**Where it runs, and why there.** Two steps inside the `checks` job, which has no job-level `if:` and
+no `needs:`, and whose result every `verify` check reports ([What `verify` waits
+for](#what-verify-waits-for)). Both halves of that matter and both are measured rather than assumed:
+a job nothing waits for would emit a new status check context, and this repository cannot edit any
+caller's branch protection to require it, so a failure there would leave a caller's required set
+green; and a job skipped by a conditional **satisfies** its required context (see
 "What a skipped required context does to a merge" below), so hanging the gate off the input-guarded
 `prepublish` or `actionlint` would report success having never run. The checker is fetched into
 `$RUNNER_TEMP`, **outside `$GITHUB_WORKSPACE`**, at `job.workflow_sha`: `actions/checkout`
@@ -1816,10 +1833,10 @@ weather. That stays three-valued and warns, exactly as it does post-publish.
   published manifest carrying one is. **A caller that is a pnpm workspace gets a false red.** Fix it
   when that happens, by reading the packed manifest rather than the working-tree one. Do not soften
   the rule, which is what makes it deterministic.
-- **The layers run in their own job, not as steps in `verify`.** They need a checkout of this repo for
+- **The layers run in their own job, not as steps in `checks`.** They need a checkout of this repo for
   the script, `actions/checkout` refuses a path outside `GITHUB_WORKSPACE`, and a second tree inside
   the caller's workspace is visible to `pnpm lint`, `pnpm format:check` and `pnpm phi-scan`.
-  **`ccda`'s PHI scanner walks from the repo root.** Putting it in `verify` would have one gate
+  **`ccda`'s PHI scanner walks from the repo root.** Putting it in `checks` would have one gate
   seeding files inside another gate's scan roots. Belt and braces: layer 2 refuses a tarball that
   contains the tooling checkout (`tooling-in-tarball`) rather than trusting every caller's `files`
   field to keep it out.

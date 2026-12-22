@@ -17,6 +17,16 @@ so the next change to this file moves those lines under a heading with that name
 
 ## Unreleased
 
+- `ci.yml` runs `pnpm test` and `pnpm test:coverage` side by side, in two jobs, where `verify` ran
+  them one after the other. `checks` is everything `verify` did except coverage, and `coverage` is
+  `test:coverage`; both run on every entry of `node-versions` and `os`, as before. `verify` keeps its
+  job id and its matrix, so its check names are the same. It now waits for both jobs and is red unless
+  every leg of both succeeded: failed, canceled, timed out and skipped legs are all red. Two things a
+  caller sees: one red leg now turns every `verify` check red, not only that leg's own, and the run
+  has the new checks `<caller job> / checks (<node>, <os>)` and `<caller job> / coverage (<node>,
+  <os>)`. No input, default, secret or permission changed. Act on: nothing in a ruleset, since
+  `verify` reports both. A script that reads the steps of the `verify` job finds them in `checks` and
+  `coverage`.
 - `release.yml` tags the version commit of a publish after `Verify`, the changelog gate and the four
   release gates, and still before the approval and the publish. Before, the `version` job tagged it
   straight after the notes gate, so a gate that then refused left a `v<version>` tag on a version
