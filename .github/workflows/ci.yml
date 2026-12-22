@@ -377,7 +377,7 @@ jobs:
         node: ${{ fromJSON(inputs.node-versions) }}
         os: ${{ fromJSON(inputs.os) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 1 # TRIAL, NOT TO BE MERGED: every coverage leg runs out of time
     defaults:
       run:
         working-directory: ${{ inputs.working-directory }}
