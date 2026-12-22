@@ -353,8 +353,20 @@ jobs:
       - run: pnpm format:check
       - if: ${{ inputs.run-phi-scan }}
         run: pnpm phi-scan
-      - run: pnpm test
-      - run: pnpm test:coverage
+      # TRIAL, NOT TO BE MERGED: both runs at once on one runner, to measure what that gains.
+      - name: pnpm test and pnpm test:coverage, side by side
+        shell: bash
+        run: |
+          pnpm test > "${RUNNER_TEMP}/plain.log" 2>&1 &
+          pid=$!
+          covered=0
+          pnpm test:coverage || covered=$?
+          echo "coverage ended with ${covered} after ${SECONDS} s"
+          plain=0
+          wait "${pid}" || plain=$?
+          echo "plain ended with ${plain} after ${SECONDS} s"
+          cat "${RUNNER_TEMP}/plain.log"
+          [ "${plain}" -eq 0 ] && [ "${covered}" -eq 0 ]
       - run: pnpm build
       - run: pnpm attw
       - name: Dual ESM/CJS smoke
