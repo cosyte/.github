@@ -69,16 +69,16 @@ function block(index) {
 }
 
 /**
- * The `verify` job's steps, one string each.
+ * The `checks` job's steps, one string each: the half of `verify`'s work that hosts the gate.
  *
  * COMMENT-ONLY LINES ARE DROPPED, and that is not tidiness: every assertion below is about what the
  * runner executes, and a comment saying the words `continue-on-error` or `|| true` (this file's
  * comments explain exactly why neither is there) is not a step doing it.
  */
-function verifySteps() {
-  const job = block(lineIndex(/^  verify:$/));
+function checksSteps() {
+  const job = block(lineIndex(/^  checks:$/));
   const stepsAt = job.findIndex((line) => /^    steps:$/.test(line));
-  assert.notEqual(stepsAt, -1, 'the verify job has no steps');
+  assert.notEqual(stepsAt, -1, 'the checks job has no steps');
   const steps = [];
   for (const line of job.slice(stepsAt + 1)) {
     if (line.trim() === '' || line.trim().startsWith('#')) continue;
@@ -92,7 +92,7 @@ function verifySteps() {
 // THE STEPS THIS CHANGE ADDS, identified by the only thing they have in common with each other and
 // with nothing else in the file. Identifying them by name would let a later edit rename one out of
 // every assertion below.
-const addedSteps = verifySteps().filter((step) => step.includes('docs-content'));
+const addedSteps = checksSteps().filter((step) => step.includes('docs-content'));
 
 // ---------------------------------------------------------------------------
 // THE JOB SET, AND WHAT SKIPS
@@ -105,13 +105,14 @@ test('the job set is unchanged, so this change adds no status check context', ()
   // `bun` and `deno` were ADDED later, by their own change, after these three, and both are skipped
   // unless a caller opts in: `test/ci-systems.test.mjs` owns them. `coverage-ratchet` and `mutation`
   // were added after those, the same way: `test/testing-standard-jobs.test.mjs` owns them. This change
-  // added none.
-  assert.deepEqual(jobs, ['verify', 'prepublish', 'actionlint', 'bun', 'deno', 'coverage-ratchet', 'mutation', 'scaling-gate', 'bench-compare']);
+  // added none. `checks` and `coverage` came later still, when `verify`'s work moved into them:
+  // `test/verify-aggregate.test.mjs` owns them.
+  assert.deepEqual(jobs, ['checks', 'coverage', 'verify', 'prepublish', 'actionlint', 'bun', 'deno', 'coverage-ratchet', 'mutation', 'scaling-gate', 'bench-compare']);
 });
 
 test('every job-level condition is unchanged, and no job gains `continue-on-error`', () => {
   const conditions = {};
-  for (const job of ['verify', 'prepublish', 'actionlint']) {
+  for (const job of ['checks', 'coverage', 'verify', 'prepublish', 'actionlint']) {
     const body = block(lineIndex(new RegExp(`^  ${job}:$`)));
     const jobLevel = body.filter((line) => indentOf(line) === 4 && line.trim() !== '');
     const ifLine = jobLevel.find((line) => /^    if:/.test(line));
@@ -125,7 +126,10 @@ test('every job-level condition is unchanged, and no job gains `continue-on-erro
     );
   }
   assert.deepEqual(conditions, {
-    verify: null,
+    checks: null,
+    coverage: null,
+    // Runs whatever the jobs it needs did, and is red unless both succeeded.
+    verify: 'if: ${{ always() }}',
     prepublish: 'if: ${{ inputs.run-prepublish-manifest-lint || inputs.run-prepublish-install }}',
     actionlint: 'if: ${{ inputs.run-actionlint }}',
   });
@@ -134,14 +138,14 @@ test('every job-level condition is unchanged, and no job gains `continue-on-erro
 // A job skipped by a conditional SATISFIES its required context (measured live in `#46`, see the
 // README). So a `needs:` on the input-guarded `prepublish` or `actionlint` would skip the host
 // transitively and report success having never run.
-test('the HOST JOB is unconditionally reachable: no job-level `if:`, and no job carries `needs:`', () => {
-  const verify = block(lineIndex(/^  verify:$/));
-  assert.equal(verify.some((line) => /^    if:/.test(line)), false, 'verify must have no job-level if:');
-  assert.equal(verify.some((line) => /^    needs:/.test(line)), false, 'verify must depend on no job');
-  assert.equal(
-    LINES.some((line) => /^    needs:/.test(line)),
-    false,
-    'no job in ci.yml may carry needs:, or the host can be skipped through a dependency',
+test('the HOST JOB is unconditionally reachable: no job-level `if:`, no `needs:`, and only `verify` depends on it', () => {
+  const checks = block(lineIndex(/^  checks:$/));
+  assert.equal(checks.some((line) => /^    if:/.test(line)), false, 'checks must have no job-level if:');
+  assert.equal(checks.some((line) => /^    needs:/.test(line)), false, 'checks must depend on no job');
+  assert.deepEqual(
+    LINES.filter((line) => /^    needs:/.test(line)),
+    ['    needs: [checks, coverage]'],
+    'verify alone carries needs:, or the host can be skipped through a dependency',
   );
 });
 

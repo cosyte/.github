@@ -16,7 +16,7 @@ name: CI
 # Universal gates: typecheck . lint(--max-warnings=0) . format:check . [PHI scan] . test .
 # coverage(gating) . build . attw . dual ESM/CJS smoke . actionlint. Actions are pinned to SHAs.
 #
-# Plus the two PRE-PUBLISH layers, in their own `prepublish` job below. Everything in `verify` reads
+# Plus the two PRE-PUBLISH layers, in their own `prepublish` job below. Everything in `checks` reads
 # the working tree, where the monorepo's own resolution is in scope and every sibling is a directory
 # on disk; `release.yml`'s install gate asks the consumer's question but only AFTER the publish is
 # permanent. These two ask it BEFORE, which is the only place it can prevent anything. See
@@ -33,7 +33,7 @@ on:
         description: "JSON array of Node versions for the matrix."
         type: string
         default: '["22", "24", "26"]'
-      # `verify` runs on each entry. Every shared step in it is proven on `ubuntu-latest`,
+      # `checks` and `coverage` run on each entry. Every shared step in them is proven on `ubuntu-latest`,
       # `windows-latest` and `macos-latest` by `self-check.yml`'s `systems` job, which runs this
       # workflow on all three against `test/fixtures/ci-caller/`; README.md, "Every system and
       # runtime", says what that run proves and what it cannot. A caller widens this with
@@ -139,7 +139,7 @@ on:
         default: "."
       # THE TEST SUITE UNDER BUN, in its own job, `bun`, on ubuntu-latest. OFF BY DEFAULT, so no caller
       # changes until it opts in by name. The job installs with pnpm from the committed lockfile, as
-      # `verify` does, then runs `bun --bun run test`: the caller's own `test` script, with every
+      # `checks` does, then runs `bun --bun run test`: the caller's own `test` script, with every
       # `node` it starts (a bin's `#!/usr/bin/env node`, a literal `node`) run by Bun instead.
       run-bun:
         description: "Run the test script under Bun, in the bun job."
@@ -217,7 +217,11 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  # `verify`'s WORK, IN TWO JOBS THAT RUN SIDE BY SIDE ON THE SAME MATRIX: `checks` (everything but
+  # coverage, the plain test run included) and `coverage` (the same tests with coverage counted).
+  # They were two steps of one job, so every leg ran the whole suite twice, one run after the other.
+  # `verify`, below, waits for both and carries the check names a caller's ruleset requires.
+  checks:
     strategy:
       fail-fast: false
       matrix:
@@ -259,15 +263,15 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: pnpm
           cache-dependency-path: ${{ inputs.working-directory != '.' && format('{0}/pnpm-lock.yaml', inputs.working-directory) || '' }}
-      # THE DOCS-CONTENT GATE RUNS HERE, IN `verify`, AS TWO STEPS, AND EVERY PART OF THAT IS
+      # THE DOCS-CONTENT GATE RUNS HERE, IN `checks`, AS TWO STEPS, AND EVERY PART OF THAT IS
       # DELIBERATE.
       #
-      # IN AN EXISTING JOB, so it adds no status check context. This repository cannot edit any
-      # caller's branch protection, so a failure in a NEW context would leave a caller's required set
-      # green; failing inside an EXISTING one binds every repo already requiring today's contexts.
-      # `verify` specifically because it is the only job here with NO job-level `if:` and no
-      # `needs:`: a job skipped by a conditional SATISFIES its required context (see the README), so
-      # hanging this off `prepublish` or `actionlint` would report success having never run.
+      # IN A JOB `verify` WAITS FOR, so a finding reds a context callers already require. This
+      # repository cannot edit any caller's branch protection, so a failure only in a NEW context would
+      # leave a caller's required set green. `checks` has no job-level `if:` and no `needs:`, and
+      # `verify` is red unless every leg of it succeeded: a job skipped by a conditional SATISFIES its
+      # required context (see the README), so hanging this off `prepublish` or `actionlint` would
+      # report success having never run.
       #
       # BEFORE THE INSTALL, for the reason the prepublish manifest lint states below: this reads a
       # directory, needs no network, no dependency and no install, and a finding is deterministic and
@@ -354,7 +358,6 @@ jobs:
       - if: ${{ inputs.run-phi-scan }}
         run: pnpm phi-scan
       - run: pnpm test
-      - run: pnpm test:coverage
       - run: pnpm build
       - run: pnpm attw
       - name: Dual ESM/CJS smoke
@@ -364,11 +367,80 @@ jobs:
           node -e "import('file://' + process.cwd() + '/dist/index.mjs').then(() => console.log('esm ok'))"
           node -e "require('./dist/index.cjs'); console.log('cjs ok')"
 
-  # THE TWO PRE-PUBLISH LAYERS, IN THEIR OWN JOB RATHER THAN AS STEPS IN `verify`, AND THE REASON IS
+  # THE COVERAGE RUN OF EVERY LEG `checks` HAS. Its own names, `<caller job> / coverage (<node>, <os>)`,
+  # are not the ones a ruleset was written against, so on its own a failure here could block nothing:
+  # `verify` is what makes it block. The setup steps are those of `checks`, whose comments explain them.
+  coverage:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ${{ fromJSON(inputs.node-versions) }}
+        os: ${{ fromJSON(inputs.os) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - name: Check out text files with LF line endings
+        shell: bash
+        working-directory: .
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+        with:
+          package_json_file: ${{ inputs.working-directory == '.' && 'package.json' || format('{0}/package.json', inputs.working-directory) }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+          cache-dependency-path: ${{ inputs.working-directory != '.' && format('{0}/pnpm-lock.yaml', inputs.working-directory) || '' }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:coverage
+
+  # THE CHECKS A CALLER'S RULESET REQUIRES: `<caller job> / verify (<node>, <os>)`, one per leg. The
+  # job id and the matrix make those names, so neither may change, and `os` is here for the name
+  # alone: the job reads two results and runs on Linux whatever it names.
+  #
+  # `always()`, AND A TEST FOR `success` RATHER THAN AGAINST `failure`. A job skipped because a job it
+  # needs failed SATISFIES its required context (README.md, "What a skipped required context does to
+  # a merge"), so this one always runs. It passes only when both jobs report `success`, so a leg that
+  # failed, was canceled, ran out of time or was skipped turns it red.
+  #
+  # ONE RED LEG REDS EVERY `verify` CHECK. `needs.<job>.result` is one result for the whole matrix, so
+  # a red coverage run on Windows also reds `verify (22, ubuntu-latest)`. That is stricter than one
+  # verdict per leg, never looser; the red `checks` or `coverage` job names the leg.
+  verify:
+    needs: [checks, coverage]
+    if: ${{ always() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ${{ fromJSON(inputs.node-versions) }}
+        os: ${{ fromJSON(inputs.os) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every leg of checks and coverage succeeded
+        shell: bash
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          COVERAGE: ${{ needs.coverage.result }}
+        run: |
+          set -euo pipefail
+          echo "checks: ${CHECKS}, coverage: ${COVERAGE}"
+          if [ "${CHECKS}" != "success" ] || [ "${COVERAGE}" != "success" ]; then
+            echo "::error::a leg did not succeed (checks: ${CHECKS}, coverage: ${COVERAGE}); the red checks or coverage job in this run says why"
+            exit 1
+          fi
+
+  # THE TWO PRE-PUBLISH LAYERS, IN THEIR OWN JOB RATHER THAN AS STEPS IN `checks`, AND THE REASON IS
   # NOT TIDINESS. This needs a checkout of `cosyte/.github` for the script, `actions/checkout`
   # refuses a path outside `GITHUB_WORKSPACE`, and a second tree inside the caller's workspace is
   # visible to `pnpm lint`, `pnpm format:check` and `pnpm phi-scan`. `ccda`'s PHI scanner walks from
-  # the REPO ROOT. Putting it in `verify` would have this gate seeding files inside another gate's
+  # the REPO ROOT. Putting it in `checks` would have this gate seeding files inside another gate's
   # scan roots, which is the enumerate-then-read hazard that has already cost this org a blocked
   # publish. Its own job has its own workspace and touches none of them.
   prepublish:
@@ -490,7 +562,7 @@ jobs:
 
   # THE TEST SUITE UNDER BUN AND UNDER DENO, each in its own job, `bun` and `deno`, each OFF BY
   # DEFAULT behind its own input, so a caller that passes nothing gets two skipped jobs and no other
-  # change. Each installs exactly what `verify` installs, with pnpm from the committed lockfile, and
+  # change. Each installs exactly what `checks` installs, with pnpm from the committed lockfile, and
   # then runs the caller's own `test` script under the other runtime. Both run on ubuntu-latest only:
   # the system matrix is `verify`'s, and one system per runtime keeps each job id a single, stable
   # check context, `<caller job id> / bun` and `<caller job id> / deno`.

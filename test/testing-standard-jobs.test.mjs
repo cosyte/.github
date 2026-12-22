@@ -176,7 +176,7 @@ test('ci.yml takes two new inputs, after every existing one, and both are off by
 });
 
 test('ci.yml adds coverage-ratchet and mutation after the existing jobs, each behind its own input', () => {
-  assert.deepEqual(jobIds(CI), ['verify', 'prepublish', 'actionlint', 'bun', 'deno', 'coverage-ratchet', 'mutation', 'scaling-gate', 'bench-compare']);
+  assert.deepEqual(jobIds(CI), ['checks', 'coverage', 'verify', 'prepublish', 'actionlint', 'bun', 'deno', 'coverage-ratchet', 'mutation', 'scaling-gate', 'bench-compare']);
   assert.deepEqual(jobKeys(CI, 'coverage-ratchet').slice(0, 3), [
     '    if: ${{ inputs.run-coverage-ratchet }}',
     '    runs-on: ubuntu-latest',
@@ -191,7 +191,8 @@ test('ci.yml adds coverage-ratchet and mutation after the existing jobs, each be
   // Beside verify, never after it: a `needs:` would make the pull request wait for both in turn, and
   // a failed verify would skip them, which satisfies a required context (README.md, "What a skipped
   // required context does to a merge").
-  assert.equal(CI.split('\n').some((line) => /^ {4}needs:/.test(line)), false);
+  // `verify` alone has one, on the two jobs whose results it reports.
+  assert.deepEqual(CI.split('\n').filter((line) => /^ {4}needs:/.test(line)), ['    needs: [checks, coverage]']);
 });
 
 test('each new ci.yml job checks out the history a merge base needs, then installs what verify installs', () => {

@@ -751,7 +751,11 @@ test('AC-9: the tree as this change leaves it passes, and every job that declare
   //
   // THE SIXTH, `weekly-mutation.yml:mutation`, PASSES THROUGH THE ORDINARY RULE: it carries
   // `!cancelled()`, so a failed shard does not skip it, and its first step fails it instead.
+  //
+  // THE SEVENTH, `ci.yml:verify`, PASSES THROUGH THE ORDINARY RULE: it carries `always()`, and its one
+  // step fails it unless both jobs it needs succeeded (`test/verify-aggregate.test.mjs`).
   assert.deepEqual(withDependencies, [
+    'ci.yml:verify',
     'release.yml:release',
     'release.yml:finalize',
     'self-check.yml:weekly-mutation-incremental',
@@ -802,7 +806,11 @@ const PUBLISHED_JOB_IDS = {
   // ADDED, NOT RENAMED, A THIRD TIME: `scaling-gate` and `bench-compare` are new contexts no
   // caller's ruleset names, each skipped unless the caller sets its input (and `bench-compare` on
   // every event but a pull request), and every id before them is where it was.
-  'ci.yml': ['verify', 'prepublish', 'actionlint', 'bun', 'deno', 'coverage-ratchet', 'mutation', 'scaling-gate', 'bench-compare'],
+  //
+  // ADDED, NOT RENAMED, A FOURTH TIME: `checks` and `coverage` hold the work `verify` did, and
+  // `verify` keeps its id and its matrix, so its contexts are the same strings. It now reports the
+  // result of the two: `test/verify-aggregate.test.mjs` owns that.
+  'ci.yml': ['checks', 'coverage', 'verify', 'prepublish', 'actionlint', 'bun', 'deno', 'coverage-ratchet', 'mutation', 'scaling-gate', 'bench-compare'],
   'codeql.yml': ['analyze'],
   'drift-check.yml': ['drift'],
   // ADDED, NOT RENAMED, and the distinction is the one this table exists to make legible. Both
@@ -1020,12 +1028,12 @@ test('AC-12: neither existing prohibition was deleted or narrowed to make room f
   }
 });
 
-test('AC-12: `ci.yml` still carries no dependency at all, so its host job stays unconditionally reachable', () => {
+test('AC-12: only `verify` in `ci.yml` declares a dependency, so the docs-content host stays unconditionally reachable', () => {
   // Held by `test/ci-docs-content.test.mjs` already. Asserted again here because this change is the
-  // one that makes a `needs:` legal to write anywhere, and the docs-content gate lives inside the one
-  // job in `ci.yml` that nothing can skip.
+  // one that makes a `needs:` legal to write anywhere, and the docs-content gate lives inside
+  // `checks`, which nothing can skip. `verify` reports that job and `coverage`, whatever they did.
   const flow = parseWorkflow('ci.yml', read(join(WORKFLOWS, 'ci.yml')));
   for (const job of keysOf(flow.jobs)) {
-    assert.equal(declaresDependency(under(flow.jobs, job)), false, `ci.yml's ${job} job declares a dependency`);
+    assert.equal(declaresDependency(under(flow.jobs, job)), job === 'verify', `ci.yml's ${job} job and its dependency`);
   }
 });
